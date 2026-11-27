@@ -30,9 +30,10 @@ export class VideoPlayer {
  state(message){if(!this.disposed)this.onState({message:message??this.seekError,loading:!!this.loading,playing:!this.video.paused,seeking:(!!this.pendingSeek||this.video.seeking)&&this.cachedPicture==null,ready:!!this.media&&(this.cachedPicture!=null||this.video.readyState>=2)})}
  async load(compatible) {
   this.loading=true;this.state(compatible?'Preparing compatible video…':'Loading video…');
+  const request=new AbortController();this.mediaRequest=request;
   let media;
   try {
-   media=await this.open(compatible);
+   media=await this.open(compatible,request.signal);
    if(this.disposed){media.release?.();return}
    if(!Array.isArray(media.times)||!media.times.length||media.times.length!==this.pictures.length||media.times.some((t,i)=>!Number.isFinite(t)||(i>0&&t<=media.times[i-1]))||!Number.isFinite(media.duration)||media.times[0]+media.duration<=media.times.at(-1))throw Error('Video index differs from recorded pictures');
    this.seekRequest=null;this.pendingSeek=null;this.seekError=null;this.seekReady=null;this.decoder.dispose();this.decoder=new VideoSeeker(this.video);this.prefetch?.dispose();this.clearPreview();this.media?.release?.();this.media=media;this.mediaEnd=media.times[0]+media.duration;this.compatible=!!media.compatible;
@@ -51,6 +52,8 @@ export class VideoPlayer {
    this.loading=false;
    if(!compatible&&!media?.compatible&&!this.disposed)return this.load(true);
    throw error;
+  }finally{
+   if(this.mediaRequest===request)this.mediaRequest=null;
   }
  }
  async fallback(){
@@ -152,5 +155,5 @@ export class VideoPlayer {
   }catch(error){if(intent===this.intent&&!this.disposed)this.state(error.message)}
  }
  pause(){this.intent++;this.cancelPlay?.();this.video.pause();this.sync();this.warm();this.state()}
- dispose(){this.disposed=true;this.intent++;this.cancelPlay?.();this.decoder.dispose();this.prefetch?.dispose();this.clearPreview();cancelAnimationFrame(this.animation);if(this.frameRequest!=null)this.video.cancelVideoFrameCallback(this.frameRequest);this.cancelLoad?.();for(const [name,fn]of this.listeners)this.video.removeEventListener(name,fn);this.video.pause();this.video.removeAttribute('src');this.video.load();this.media?.release?.()}
+ dispose(){this.disposed=true;this.intent++;this.mediaRequest?.abort();this.cancelPlay?.();this.decoder.dispose();this.prefetch?.dispose();this.clearPreview();cancelAnimationFrame(this.animation);if(this.frameRequest!=null)this.video.cancelVideoFrameCallback(this.frameRequest);this.cancelLoad?.();for(const [name,fn]of this.listeners)this.video.removeEventListener(name,fn);this.video.pause();this.video.removeAttribute('src');this.video.load();this.media?.release?.()}
 }

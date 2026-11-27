@@ -12,6 +12,16 @@ pub fn cache_key(path: &Path) -> io::Result<String> {
     cache_key_metadata(path, &fs::metadata(path)?)
 }
 
+pub(crate) fn check_revision(path: &Path, expected: &str) -> io::Result<()> {
+    if cache_key(path)? != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "recording changed during preparation",
+        ));
+    }
+    Ok(())
+}
+
 pub fn cache_key_metadata(path: &Path, stat: &fs::Metadata) -> io::Result<String> {
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
@@ -23,6 +33,15 @@ pub fn cache_key_metadata(path: &Path, stat: &fs::Metadata) -> io::Result<String
 pub fn image(path: &Path, frame: u64, cache: &Path) -> io::Result<Option<PathBuf>> {
     let mut tape = TapeReader::open(path)?;
     let frames = tape.frames()?;
+    image_with_frames(path, frame, cache, &frames)
+}
+
+pub(crate) fn image_with_frames(
+    path: &Path,
+    frame: u64,
+    cache: &Path,
+    frames: &[frametape::Frame],
+) -> io::Result<Option<PathBuf>> {
     let frame = frames
         .get(frame as usize)
         .ok_or_else(|| io::Error::other("frame outside recording"))?;

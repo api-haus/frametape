@@ -1,6 +1,8 @@
 use crate::{
     catalog::{self, Recordings},
     export,
+    index::TapeIndex,
+    preparation::{Job, Preparation, Prepared, Progress, workers},
 };
 use frametape::{Annotations, TapeReader};
 use serde_json::{Value, json};
@@ -11,9 +13,10 @@ use std::process::{Command, Stdio};
 use std::sync::{
     Arc, RwLock,
     atomic::{AtomicBool, Ordering},
+    mpsc,
 };
 use std::thread::JoinHandle;
-use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+use tiny_http::{Header, Method, Request, Response, ResponseBox, Server, StatusCode};
 
 fn revision(path: &Path) -> io::Result<String> {
     export::cache_key(path)
@@ -45,7 +48,7 @@ fn json_reply(request: Request, value: &Value) -> io::Result<()> {
     reply(request, 200, "application/json", value.to_string())
 }
 
-fn file_reply(request: Request, path: &Path, mime: &str) -> io::Result<()> {
+fn file_reply(library: &Library, request: Request, path: &Path, mime: &str) -> io::Result<()> {
     let mut file = File::open(path)?;
     let length = file.metadata()?.len();
     let range = request
@@ -58,16 +61,25 @@ fn file_reply(request: Request, path: &Path, mime: &str) -> io::Result<()> {
             .strip_prefix("bytes=")
             .and_then(|r| r.split_once('-'))
             .and_then(|(s, e)| {
+                let last = length.checked_sub(1)?;
+                if s.is_empty() {
+                    let suffix = e.parse::<u64>().ok()?;
+                    return (suffix != 0).then_some((length.saturating_sub(suffix), last));
+                }
                 let start = s.parse::<u64>().ok()?;
                 let end = if e.is_empty() {
-                    length.checked_sub(1)?
+                    last
                 } else {
-                    e.parse().ok()?
+                    e.parse::<u64>().ok()?.min(last)
                 };
-                (start <= end && end < length).then_some((start, end))
+                (start <= end).then_some((start, end))
             });
         let Some((start, end)) = parsed else {
-            return reply(request, 416, "text/plain", "invalid byte range");
+            return request.respond(
+                Response::from_string("invalid byte range")
+                    .with_status_code(StatusCode(416))
+                    .with_header(header("Content-Range", &format!("bytes */{length}"))),
+            );
         };
         (start, end, 206)
     } else {
@@ -86,19 +98,64 @@ fn file_reply(request: Request, path: &Path, mime: &str) -> io::Result<()> {
             &format!("bytes {start}-{end}/{length}"),
         ));
     }
-    request.respond(Response::new(
-        StatusCode(status),
-        headers,
-        file.take(count),
-        Some(usize::try_from(count).map_err(io::Error::other)?),
-        None,
-    ))
+    library.stream(
+        request,
+        Response::new(
+            StatusCode(status),
+            headers,
+            file.take(count),
+            Some(usize::try_from(count).map_err(io::Error::other)?),
+            None,
+        ),
+    )
 }
 
 #[derive(Clone)]
 pub(crate) struct Library {
     pub(crate) recordings: Arc<Recordings>,
     cache: PathBuf,
+    preparation: Arc<Preparation>,
+    streams: mpsc::SyncSender<(Request, ResponseBox)>,
+}
+
+impl Library {
+    fn stream(
+        &self,
+        request: Request,
+        response: Response<impl Read + Send + 'static>,
+    ) -> io::Result<()> {
+        match self.streams.try_send((request, response.boxed())) {
+            Ok(()) => Ok(()),
+            Err(
+                mpsc::TrySendError::Full((request, _))
+                | mpsc::TrySendError::Disconnected((request, _)),
+            ) => reply(
+                request,
+                503,
+                "text/plain",
+                "Recording transfer queue is busy",
+            ),
+        }
+    }
+
+    fn prepare_index(&self, path: &Path, key: &str, wait: bool) -> io::Result<Progress<Prepared>> {
+        let path = path.to_owned();
+        let cache = self.cache.clone();
+        let version = key.to_owned();
+        self.preparation
+            .get(version.clone(), Job::Index, wait, move || {
+                export::check_revision(&path, &version)?;
+                let index = TapeIndex::open(&path, &cache)?;
+                export::check_revision(&path, &version)?;
+                Ok(Prepared::Index(Arc::new(index)))
+            })
+    }
+
+    pub(crate) fn prewarm(&self, path: &Path) {
+        if let Ok(key) = revision(path) {
+            let _ = self.prepare_index(path, &key, false);
+        }
+    }
 }
 
 /// One review instance. Owns its listener and workers; dropping it drains the current request.
@@ -130,7 +187,19 @@ pub(crate) fn library(path: &Path, portal: bool) -> io::Result<Library> {
             fs::Permissions::from_mode(0o700),
         )?;
     }
-    Ok(Library { recordings, cache })
+    Ok(Library {
+        recordings,
+        cache,
+        preparation: Arc::new(Preparation::new()?),
+        streams: workers(
+            "frametape-stream",
+            8,
+            8,
+            |(request, response): (Request, ResponseBox)| {
+                let _ = request.respond(response);
+            },
+        )?,
+    })
 }
 
 fn selection_query(library: &Library) -> String {
@@ -333,9 +402,16 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
     if parts[0] == "record" {
         return json_reply(request, &catalog::detail(parts[1], &path));
     }
+    if matches!(
+        parts[0],
+        "review" | "take" | "media" | "video" | "events" | "frame" | "preview" | "frame-ready"
+    ) {
+        return prepared(request, library, &parts, path);
+    }
     let cache = &library.cache;
     if parts[0] == "download" {
-        return request.respond(
+        return library.stream(
+            request,
             Response::from_file(File::open(&path)?)
                 .with_header(header("Content-Type", "application/x-frametape"))
                 .with_header(header(
@@ -408,53 +484,6 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
                     "manifest":tape.manifest, "annotations":tape.annotations()?
                 }))?,
             )),
-            "take" => {
-                let frames = tape.frames()?;
-                Ok((200,"application/json".into(),serde_json::to_vec(&json!({"manifest":tape.manifest,"frames":frames,"annotations":tape.annotations()?,"revision":revision(&path)?})).map_err(io::Error::other)?))
-            }
-            "media" => {
-                let compatible = parts.get(2) == Some(&"1");
-                let prepared = crate::media::playback(&path, cache, compatible)?
-                    .ok_or_else(|| io::Error::other("Recording has no video"))?;
-                let mut data = prepared.descriptor.clone();
-                data["url"] = json!(format!("video/{}/{}", parts[1], u8::from(compatible)));
-                Ok((200, "application/json".into(), serde_json::to_vec(&data)?))
-            }
-            "review" => {
-                let frames = tape.frames()?;
-                let marks = tape.annotations()?;
-                let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"revision":revision(&path)?});
-                let template = include_str!("../../../app/annotator.html");
-                let (before, rest) = template.split_once("__DATA__").unwrap();
-                let (middle, after) = rest.split_once("__MARKS__").unwrap();
-                let html = format!(
-                    "{before}{}{middle}{}{after}",
-                    script_json(&data),
-                    script_json(&serde_json::to_value(marks).map_err(io::Error::other)?)
-                );
-                Ok((200, "text/html".into(), html.into_bytes()))
-            }
-            "events" => {
-                let frame = parts.get(2).and_then(|n| n.parse::<u64>().ok());
-                let frames = tape.frames()?;
-                let events = tape
-                    .events()?
-                    .into_iter()
-                    .filter(|e| {
-                        frame.is_none_or(|frame| {
-                            e.frame == Some(frame)
-                                || (e.frame.is_none()
-                                    && frametape::frame_at(&frames, e.timestamp_ns)
-                                        .is_some_and(|f| f.index == frame))
-                        })
-                    })
-                    .collect::<Vec<_>>();
-                Ok((
-                    200,
-                    "application/json".into(),
-                    serde_json::to_vec(&events).map_err(io::Error::other)?,
-                ))
-            }
             "annotations" if request.method() == &Method::Post => {
                 let mut data = Vec::new();
                 request
@@ -496,34 +525,189 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
             _ => Ok((404, "text/plain".into(), b"unknown route".to_vec())),
         }
     })();
-    // File endpoints stay streamed and retain browser byte-range support.
-    if parts[0] == "video" {
-        return match crate::media::playback(&path, cache, parts.get(2) == Some(&"1")) {
-            Ok(Some(media)) => file_reply(request, &media.path, &media.mime),
-            Ok(None) => reply(request, 404, "text/plain", "Recording has no video"),
-            Err(error) => reply(request, 422, "text/plain", error.to_string()),
-        };
-    }
-    if parts[0] == "frame" || parts[0] == "preview" {
-        let index = parts
-            .get(2)
-            .and_then(|n| n.parse::<u64>().ok())
-            .unwrap_or(0);
-        return match export::image(&path, index, cache) {
-            Ok(Some(file)) => file_reply(request, &file, "image/png"),
-            Ok(None) => reply(
-                request,
-                404,
-                "text/plain",
-                "No captured image for this frame",
-            ),
-            Err(error) => reply(request, 422, "text/plain", error.to_string()),
-        };
-    }
     match result {
         Ok((status, mime, body)) => reply(request, status, &mime, body),
         Err(error) => reply(request, 422, "text/plain", error.to_string()),
     }
+}
+
+fn prepared(request: Request, library: &Library, parts: &[&str], path: PathBuf) -> io::Result<()> {
+    let wait = !request
+        .headers()
+        .iter()
+        .any(|header| header.field.equiv("Prefer") && header.value.as_str() == "respond-async");
+    let key = revision(&path)?;
+    with_preparation(
+        request,
+        library.prepare_index(&path, &key, wait),
+        |request, indexed| {
+            let Prepared::Index(indexed) = indexed else {
+                unreachable!()
+            };
+            if let Err(error) = export::check_revision(&path, &key) {
+                return preparation_error(request, error);
+            }
+            match parts[0] {
+                "review" | "take" => {
+                    let mut tape = TapeReader::open(&path)?;
+                    let marks = tape.annotations()?;
+                    if let Err(error) = export::check_revision(&path, &key) {
+                        return preparation_error(request, error);
+                    }
+                    let frames = indexed.frames();
+                    if parts[0] == "take" {
+                        return json_reply(
+                            request,
+                            &json!({"manifest":tape.manifest,"frames":frames,"annotations":marks,"revision":key}),
+                        );
+                    }
+                    let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"revision":key});
+                    let template = include_str!("../../../app/annotator.html");
+                    let (before, rest) = template.split_once("__DATA__").unwrap();
+                    let (middle, after) = rest.split_once("__MARKS__").unwrap();
+                    let html = format!(
+                        "{before}{}{middle}{}{after}",
+                        script_json(&data),
+                        script_json(&serde_json::to_value(marks).map_err(io::Error::other)?)
+                    );
+                    reply(request, 200, "text/html", html)
+                }
+                "events" => {
+                    let frame = match parts.get(2).copied() {
+                        None | Some("") => None,
+                        Some(index) => match index.parse::<u64>() {
+                            Ok(index) => Some(index),
+                            Err(_) => {
+                                return reply(request, 400, "text/plain", "invalid frame index");
+                            }
+                        },
+                    };
+                    let ndjson = request.headers().iter().any(|header| {
+                        header.field.equiv("Accept")
+                            && header.value.as_str() == "application/x-ndjson"
+                    });
+                    let (stream, length) = match indexed.events(frame, ndjson) {
+                        Ok(stream) => stream,
+                        Err(error) => return preparation_error(request, error),
+                    };
+                    library.stream(
+                        request,
+                        Response::new(
+                            StatusCode(200),
+                            vec![
+                                header(
+                                    "Content-Type",
+                                    if ndjson {
+                                        "application/x-ndjson"
+                                    } else {
+                                        "application/json"
+                                    },
+                                ),
+                                header("Cache-Control", "no-store"),
+                                header("X-Content-Type-Options", "nosniff"),
+                            ],
+                            stream,
+                            Some(length),
+                            None,
+                        ),
+                    )
+                }
+                "media" | "video" => {
+                    let compatible = parts.get(2) == Some(&"1");
+                    let cache = library.cache.clone();
+                    let expected = key.clone();
+                    let result =
+                        library
+                            .preparation
+                            .get(key, Job::Media(compatible), wait, move || {
+                                crate::media::playback_with_frames(
+                                    &path,
+                                    &cache,
+                                    compatible,
+                                    Some((indexed.frames(), &expected)),
+                                )
+                                .map(Prepared::Media)
+                            });
+                    with_preparation(request, result, |request, media| {
+                        let Prepared::Media(media) = media else {
+                            unreachable!()
+                        };
+                        let Some(media) = media else {
+                            return reply(request, 404, "text/plain", "Recording has no video");
+                        };
+                        if parts[0] == "video" {
+                            return file_reply(library, request, &media.path, &media.mime);
+                        }
+                        let mut descriptor = media.descriptor.clone();
+                        descriptor["url"] =
+                            json!(format!("video/{}/{}", parts[1], u8::from(compatible)));
+                        json_reply(request, &descriptor)
+                    })
+                }
+                _ => {
+                    let frame = parts
+                        .get(2)
+                        .and_then(|index| index.parse::<u64>().ok())
+                        .unwrap_or(0);
+                    let cache = library.cache.clone();
+                    let expected = key.clone();
+                    let result = library
+                        .preparation
+                        .get(key, Job::Image(frame), wait, move || {
+                            export::check_revision(&path, &expected)?;
+                            let image =
+                                export::image_with_frames(&path, frame, &cache, indexed.frames())?;
+                            export::check_revision(&path, &expected)?;
+                            Ok(Prepared::Image(image))
+                        });
+                    with_preparation(request, result, |request, image| {
+                        let Prepared::Image(image) = image else {
+                            unreachable!()
+                        };
+                        match image {
+                            Some(_) if parts[0] == "frame-ready" => {
+                                reply(request, 204, "text/plain", "")
+                            }
+                            Some(path) => file_reply(library, request, &path, "image/png"),
+                            None => reply(
+                                request,
+                                404,
+                                "text/plain",
+                                "No captured image for this frame",
+                            ),
+                        }
+                    })
+                }
+            }
+        },
+    )
+}
+
+fn with_preparation(
+    request: Request,
+    result: io::Result<Progress<Prepared>>,
+    ready: impl FnOnce(Request, Prepared) -> io::Result<()>,
+) -> io::Result<()> {
+    match result {
+        Ok(Progress::Ready(prepared)) => ready(request, prepared),
+        Ok(Progress::Pending) => reply(request, 202, "text/plain", "Preparing recording"),
+        Ok(Progress::Busy) => reply(
+            request,
+            503,
+            "text/plain",
+            "Recording preparation queue is busy",
+        ),
+        Err(error) => preparation_error(request, error),
+    }
+}
+
+fn preparation_error(request: Request, error: io::Error) -> io::Result<()> {
+    let status = if error.kind() == io::ErrorKind::Interrupted {
+        409
+    } else {
+        422
+    };
+    reply(request, status, "text/plain", error.to_string())
 }
 
 pub use crate::portal::serve as serve_portal;

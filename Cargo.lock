@@ -867,9 +867,11 @@ name = "frametape-review"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "frametape",
  "getrandom",
  "resvg",
+ "serde",
  "serde_json",
  "subtle",
  "tiny_http",

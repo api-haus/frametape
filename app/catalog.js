@@ -8,22 +8,25 @@ window.frametapeHost=host;
 window.FrametapeVideoPlayer=VideoPlayer;
 window.FrametapeDecodedFrames=DecodedFrames;
 if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';$('download').textContent='Export .ftape';}
-let selected=null,opening=0,timer,dirty=false,eventFrame=null,eventBusy=false;
+let selected=null,openRequest,eventRequest,timer,dirty=false,eventFrame=null;
 const library=mountLibrary(host,open);
 async function open(id){
-  const attempt=++opening,review=$('review');
+  const review=$('review'),status=$('open-state');
+  openRequest?.abort();
+  const request=new AbortController();openRequest=request;
+  status.textContent='Preparing recording…';status.hidden=false;
   library.showError('');
   try{
-    const html=await host.reviewHTML(id);
-    if(attempt!==opening)return;
+    const html=await host.reviewHTML(id,request.signal);
+    if(request.signal.aborted)return;
     if(!leave()){host.selectedId=selected;return;}
+    eventRequest?.abort();clearTimeout(timer);timer=null;eventFrame=null;
     selected=id;
     library.select(id);
     $('empty').style.display='none';review.style.display='block';$('download').disabled=false;$('share').disabled=false;
-    const loaded=new Promise(resolve=>review.addEventListener('load',resolve,{once:true}));
     review.srcdoc=html;
     const url=new URL(location.href);url.searchParams.set('take',id);history.replaceState(null,'',url);
-    $('metadata').replaceChildren();$('channels').replaceChildren();$('events').textContent='Loading frame events…';
+    $('metadata').replaceChildren();$('channels').replaceChildren();$('events').textContent='Loading frame events…';$('events-download').hidden=true;
     library.record(id).then(r=>{
       if(selected!==id)return;
       if(r.error)throw Error(r.error);
@@ -32,32 +35,48 @@ async function open(id){
       for(const [key,value] of Object.entries(data)){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=value;$('metadata').append(dt,dd)}
       for(const c of m.channels){const span=document.createElement('span');span.textContent=c.id;span.title=c.schema;$('channels').append(span)}
     }).catch(e=>{if(selected===id)library.showError(e.message)});
-    await loaded;
   }catch(e){
-    if(attempt===opening)library.showError('Cannot open recording: '+e.message);
+    if(!request.signal.aborted)library.showError('Cannot open recording: '+e.message);
+  }finally{
+    if(openRequest===request){openRequest=null;status.hidden=true;}
   }
 }
 async function refresh(){
   const first=host.selectedId;
-  if(first&&first!==selected)await open(first);
+  const pending=first&&first!==selected?open(first):null;
   await library.refresh();
+  await pending;
 }
 addEventListener('message',event=>{
   if(event.source!==$('review').contentWindow||event.data?.id!==selected)return;
   if(event.data.type==='dirty'){dirty=event.data.value;window.frametapeNative?.dirty(dirty);return}
   if(event.data.type!=='frame')return;
   eventFrame=event.data.frame;
-  refreshEvents();
+  refreshEvents(!event.data.playing);
 });
-function refreshEvents(){
-  if(timer||eventBusy)return;
+function refreshEvents(cancel=false){
+  if(cancel)eventRequest?.abort();
+  if(timer||(!cancel&&eventRequest))return;
   timer=setTimeout(async()=>{
-    timer=null;eventBusy=true;const id=selected,index=eventFrame;
+    timer=null;
+    const id=selected,index=eventFrame,request=new AbortController();eventRequest=request;
+    const active=()=>selected===id&&!request.signal.aborted;
+    const panel=$('events'),download=$('events-download');
+    $('frame-label').textContent=index==null?'Channel events':'Frame '+index+' · events';
+    panel.textContent='Loading frame events…';download.hidden=true;
     try{
-      const events=await host.events(id,index);
-      if(selected===id){$('frame-label').textContent=index==null?'Channel events':'Frame '+index+' · events';$('events').textContent=events.length?JSON.stringify(events,null,2):'No channel events in this frame interval.'}
-    }catch(error){if(selected===id)$('events').textContent=error.message}
-    finally{eventBusy=false;if(selected!==id||eventFrame!==index)refreshEvents()}
+      const result=await host.events(id,index,{signal:request.signal,onText:text=>{if(text&&active())panel.textContent=text}});
+      if(!active())return;
+      const text=Array.isArray(result)?(result.length?JSON.stringify(result,null,2):''):result.text;
+      panel.textContent=text||'No channel events in this frame interval.';
+      if(result.clipped){download.href=host.eventsURL(id,index);download.hidden=false;}
+    }catch(error){if(active())panel.textContent=error.message;}
+    finally{
+      if(eventRequest===request){
+        eventRequest=null;
+        if(active()&&eventFrame!==index)refreshEvents();
+      }
+    }
   },100);
 }
 function leave(){if(dirty&&!confirm('Discard unsaved annotations and open another recording?'))return false;dirty=false;$('review').contentWindow?.postMessage({type:'discard'},'*');window.frametapeNative?.dirty(false);return true}

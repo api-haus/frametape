@@ -215,7 +215,7 @@ fn route(
         }
     }
     if ingest {
-        return portal.ingest(request, &route, &state.recordings.root, cross);
+        return portal.ingest(request, &route, state, cross);
     }
     if route == "uploading" {
         let rows = fs::read_dir(&portal.incoming)?
@@ -288,15 +288,17 @@ impl Portal {
         &self,
         mut request: Request,
         route: &str,
-        root: &Path,
+        library: &crate::server::Library,
         cross: Option<&str>,
     ) -> io::Result<()> {
         let parts: Vec<_> = route.split('/').collect();
         let Some(id) = parts.get(1).copied().filter(|id| valid_id(id)) else {
             return ingest_response(request, 400, "invalid recording ID", cross);
         };
+        let output = library.recordings.root.join(format!("{id}.ftape"));
+        let publishing =
+            request.method() == &Method::Post && parts.as_slice() == ["ingest", id, "commit"];
         let result = (|| {
-            let output = root.join(format!("{id}.ftape"));
             if output.is_file() {
                 return Ok(());
             }
@@ -362,7 +364,13 @@ impl Portal {
             Ok::<_, io::Error>(())
         })();
         match result {
-            Ok(()) => ingest_response(request, 204, "", cross),
+            Ok(()) => {
+                let sent = ingest_response(request, 204, "", cross);
+                if publishing {
+                    library.prewarm(&output);
+                }
+                sent
+            }
             Err(error) => {
                 // Filesystem paths and host details are available only in the service log.
                 eprintln!("portal ingest {id}: {error}");

@@ -89,13 +89,13 @@ function seek(f) {
 function setPlaying(on) { if(on)player.play();else player.pause(); }
 player = N ? new parent.FrametapeVideoPlayer({
   video:v, frames:TAKE.timeline, preview:$('decoded-frame'), prefetch:new parent.FrametapeDecodedFrames({document}),
-  open:compatible=>HOST.video(TAKE.id,compatible),
+  open:(compatible,signal)=>HOST.video(TAKE.id,compatible,signal),
   onPosition:({index,missing,picture,uncovered,sourceTimeNs})=>{
     const changed=index!==cur||publishedFrame!==index;cur=index;positionNs=sourceTimeNs;
     updateClock();
     v.style.visibility=uncovered?'hidden':'visible';
     $('coverage').textContent=uncovered?'No captured picture at this position':missing?'No captured picture at this position · holding recorded picture '+picture:'';
-    if(publishedFrame!==cur){publishedFrame=cur;parent.postMessage({type:'frame',id:TAKE.id,frame:cur},'*')}
+    if(publishedFrame!==cur){publishedFrame=cur;parent.postMessage({type:'frame',id:TAKE.id,frame:cur,playing:!v.paused&&!v.seeking},'*')}
     if(changed)draw();
   },
   onState:state=>{

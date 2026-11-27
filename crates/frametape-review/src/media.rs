@@ -1,6 +1,6 @@
 //! Local media producer: retain compressed sources, prepare a seekable video once.
 use frametape::{
-    TapeReader,
+    Frame, TapeReader,
     playback::{PlaybackPlan, picture_count},
 };
 use serde_json::{Value, json};
@@ -152,7 +152,11 @@ fn run(command: &mut Command) -> io::Result<()> {
         Ok(())
     } else {
         Err(io::Error::other(
-            String::from_utf8_lossy(&result.stderr).into_owned(),
+            String::from_utf8_lossy(&result.stderr)
+                .lines()
+                .find(|line| !line.is_empty())
+                .unwrap_or("video preparation failed")
+                .to_owned(),
         ))
     }
 }
@@ -165,9 +169,26 @@ pub struct Playback {
 
 /// Prepared video for one recording revision. Resolved once: every byte-range request asks again.
 pub fn playback(path: &Path, cache: &Path, compatible: bool) -> io::Result<Option<Arc<Playback>>> {
+    playback_with_frames(path, cache, compatible, None)
+}
+
+pub(crate) fn playback_with_frames(
+    path: &Path,
+    cache: &Path,
+    compatible: bool,
+    indexed: Option<(&[Frame], &str)>,
+) -> io::Result<Option<Arc<Playback>>> {
     static RESOLVED: Mutex<Vec<(String, PathBuf, bool, Option<Arc<Playback>>)>> =
         Mutex::new(Vec::new());
     let revision = crate::export::cache_key(path)?;
+    if let Some((_, expected)) = indexed
+        && revision != expected
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "recording changed during preparation",
+        ));
+    }
     let resolved = || RESOLVED.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((.., hit)) = resolved()
         .iter()
@@ -178,7 +199,9 @@ pub fn playback(path: &Path, cache: &Path, compatible: bool) -> io::Result<Optio
         }
     }
     // Unlocked: a transcode of one recording must not stall requests for another.
-    let playback = prepare(path, cache, compatible)?.map(Arc::new);
+    let playback =
+        prepare(path, cache, compatible, indexed.map(|(frames, _)| frames))?.map(Arc::new);
+    crate::export::check_revision(path, &revision)?;
     let mut resolved = resolved();
     resolved.retain(|(r, c, m, _)| !(*r == revision && c == cache && *m == compatible));
     if resolved.len() >= 64 {
@@ -188,16 +211,27 @@ pub fn playback(path: &Path, cache: &Path, compatible: bool) -> io::Result<Optio
     Ok(playback)
 }
 
-fn prepare(path: &Path, cache: &Path, compatible: bool) -> io::Result<Option<Playback>> {
+fn prepare(
+    path: &Path,
+    cache: &Path,
+    compatible: bool,
+    frames: Option<&[Frame]>,
+) -> io::Result<Option<Playback>> {
     let Some(media) = open(path, cache)? else {
         return Ok(None);
     };
-    let mut tape = TapeReader::open(path)?;
-    let frames = tape.frames()?;
-    let count = picture_count(&frames)?;
+    let samples;
+    let frames = match frames {
+        Some(frames) => frames,
+        None => {
+            samples = TapeReader::open(path)?.frames()?;
+            &samples
+        }
+    };
+    let count = picture_count(frames)?;
     let mut hash = DefaultHasher::new();
     "video-player-v2".hash(&mut hash);
-    serde_json::to_vec(&frames)?.hash(&mut hash);
+    serde_json::to_vec(frames)?.hash(&mut hash);
     let folder = media
         .path
         .parent()
@@ -215,7 +249,7 @@ fn prepare(path: &Path, cache: &Path, compatible: bool) -> io::Result<Option<Pla
         ) {
             p = probe(&media.path, count, true)?;
         }
-        let plan = PlaybackPlan::new(&frames, &p)?;
+        let plan = PlaybackPlan::new(frames, &p)?;
         frametape::atomic_json(&index, &plan)?;
         plan
     };
@@ -244,7 +278,16 @@ fn prepare(path: &Path, cache: &Path, compatible: bool) -> io::Result<Option<Pla
                 },
             )?;
             let mut command = Command::new("ffmpeg");
-            command.args(["-hide_banner", "-loglevel", "error", "-n", "-threads", "2"]);
+            command.args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-n",
+                "-abort_on",
+                "empty_output",
+                "-threads",
+                "2",
+            ]);
             if mode == "compatible" {
                 command.args(["-r", &(count as f64 / plan.duration).to_string()]);
             }
@@ -288,7 +331,13 @@ fn prepare(path: &Path, cache: &Path, compatible: bool) -> io::Result<Option<Pla
                 ])
                 .arg(&temporary);
             let prepared = (|| {
-                run(&mut command)?;
+                run(&mut command).map_err(|error| {
+                    if mode == "compatible" {
+                        io::Error::other(format!("Recorded video could not be decoded: {error}"))
+                    } else {
+                        error
+                    }
+                })?;
                 let times = plan.verify(&probe(&temporary, count, false)?)?;
                 fs::rename(&temporary, &result)?;
                 frametape::atomic_json(&verified, &times)

@@ -9,7 +9,9 @@ repository.workspace = true
 
 [dependencies]
 frametape.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+flate2 = "1"
 tiny_http = "0.12"
 base64 = "0.22"
 resvg = "0.45"

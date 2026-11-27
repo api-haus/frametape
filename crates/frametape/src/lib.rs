@@ -344,8 +344,11 @@ pub fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(error),
         }
-        serde_json::to_writer_pretty(&mut file, value).map_err(invalid)?;
-        file.write_all(b"\n")?;
+        let mut writer = BufWriter::new(&mut file);
+        serde_json::to_writer_pretty(&mut writer, value).map_err(invalid)?;
+        writer.write_all(b"\n")?;
+        writer.flush()?;
+        drop(writer);
         file.sync_all()?;
         fs::rename(&temp, path)
     })();
@@ -506,12 +509,18 @@ impl TapeReader {
     }
 
     pub fn frames(&mut self) -> Result<Vec<Frame>> {
-        let mut frames: Vec<Frame> = self.lines("frames.jsonl")?;
-        validate_timeline(&self.manifest, &frames)?;
+        let mut frames = self.frame_samples()?;
         self.visit_events(|event| {
             apply_video_mapping(&mut frames, &event)?;
             Ok(())
         })?;
+        Ok(frames)
+    }
+
+    /// Reads the recorded frame samples before applying any `video.frame` events.
+    pub fn frame_samples(&mut self) -> Result<Vec<Frame>> {
+        let frames = self.lines("frames.jsonl")?;
+        validate_timeline(&self.manifest, &frames)?;
         Ok(frames)
     }
 
@@ -537,11 +546,24 @@ impl TapeReader {
 
     /// Visits long event streams without retaining unrelated channel payloads.
     pub fn visit_events(&mut self, mut visit: impl FnMut(Event) -> Result<()>) -> Result<()> {
+        self.visit_event_lines(|line, manifest| {
+            let event = serde_json::from_slice(line).map_err(invalid)?;
+            validate_event(manifest, &event)?;
+            visit(event)
+        })
+    }
+
+    /// Streams original JSONL records, checking sizes and count. The visitor validates each event.
+    pub fn visit_event_lines(
+        &mut self,
+        mut visit: impl FnMut(&[u8], &Manifest) -> Result<()>,
+    ) -> Result<()> {
         let member = self.archive.by_name("events.jsonl").map_err(invalid)?;
         let mut reader = BufReader::new(member);
         let mut count = 0;
+        let mut line = Vec::new();
         loop {
-            let mut line = Vec::new();
+            line.clear();
             let bytes = reader
                 .by_ref()
                 .take(JSON_LIMIT + 1)
@@ -552,9 +574,7 @@ impl TapeReader {
             if bytes as u64 > JSON_LIMIT {
                 return Err(invalid("event record exceeds size limit"));
             }
-            let event: Event = serde_json::from_slice(&line).map_err(invalid)?;
-            validate_event(&self.manifest, &event)?;
-            visit(event)?;
+            visit(&line, &self.manifest)?;
             count += 1;
         }
         if count != self.manifest.event_count {
@@ -702,8 +722,16 @@ pub fn validate_timeline(manifest: &Manifest, frames: &[Frame]) -> Result<()> {
 }
 
 pub fn validate_event(manifest: &Manifest, event: &Event) -> Result<()> {
-    if event.frame.is_some_and(|f| f >= manifest.frame_count)
-        || !manifest.channels.iter().any(|c| c.id == event.channel)
+    validate_event_reference(manifest, event.frame, &event.channel)
+}
+
+pub fn validate_event_reference(
+    manifest: &Manifest,
+    frame: Option<u64>,
+    channel: &str,
+) -> Result<()> {
+    if frame.is_some_and(|f| f >= manifest.frame_count)
+        || !manifest.channels.iter().any(|c| c.id == channel)
     {
         return Err(invalid("event references missing channel/frame"));
     }
