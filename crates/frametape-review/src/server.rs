@@ -90,6 +90,7 @@ fn file_reply(library: &Library, request: Request, path: &Path, mime: &str) -> i
     let mut headers = vec![
         header("Content-Type", mime),
         header("Accept-Ranges", "bytes"),
+        header("Cache-Control", "private, no-store"),
         header("X-Content-Type-Options", "nosniff"),
     ];
     if status == 206 {
@@ -414,6 +415,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
             request,
             Response::from_file(File::open(&path)?)
                 .with_header(header("Content-Type", "application/x-frametape"))
+                .with_header(header("Cache-Control", "private, no-store"))
                 .with_header(header(
                     "Content-Disposition",
                     "attachment; filename=recording.ftape",
@@ -466,7 +468,8 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
                 let file = File::open(&copy)?;
                 let response = request.respond(
                     Response::from_file(file)
-                        .with_header(header("Content-Type", "application/x-frametape")),
+                        .with_header(header("Content-Type", "application/x-frametape"))
+                        .with_header(header("Cache-Control", "private, no-store")),
                 );
                 let _ = fs::remove_file(copy);
                 response

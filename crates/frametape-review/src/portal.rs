@@ -1,5 +1,7 @@
-use crate::server::{handle, header, library, reply};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use crate::{
+    auth::{BrowserAuth, ORIGIN},
+    server::{handle, header, library, reply},
+};
 use frametape::{
     TapeReader,
     transfer::{
@@ -23,11 +25,11 @@ struct Portal {
 }
 
 struct Credentials {
-    password: String,
+    browser: Option<BrowserAuth>,
     token: String,
 }
 
-fn header_value<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
+pub(crate) fn header_value<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
     request
         .headers()
         .iter()
@@ -38,15 +40,15 @@ fn header_value<'a>(request: &'a Request, name: &'static str) -> Option<&'a str>
 fn verifier(name: &str) -> io::Result<String> {
     let value = std::env::var(name).map_err(io::Error::other)?;
     (value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then_some(value)
+        .then(|| value.to_ascii_lowercase())
         .ok_or_else(|| io::Error::other(format!("invalid {name}")))
 }
 
-fn equal(a: &str, b: &str) -> bool {
+pub(crate) fn equal(a: &str, b: &str) -> bool {
     bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
-fn private_dir(path: &Path) -> io::Result<()> {
+pub(crate) fn private_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
     #[cfg(unix)]
     {
@@ -62,14 +64,28 @@ pub fn serve(path: PathBuf, port: u16) -> io::Result<()> {
     let credentials = if std::env::var_os(PASSWORD).is_none() && std::env::var_os(TOKEN).is_none() {
         None
     } else {
-        let password = verifier(PASSWORD)?;
+        let password = std::env::var_os(PASSWORD)
+            .map(|_| verifier(PASSWORD))
+            .transpose()?;
         let token = verifier(TOKEN)?;
-        if equal(&password, &token) {
+        if password
+            .as_ref()
+            .is_some_and(|password| equal(password, &token))
+        {
             return Err(io::Error::other(
                 "portal password and upload token must differ",
             ));
         }
-        Some(Credentials { password, token })
+        Some(Credentials {
+            browser: match BrowserAuth::open(password) {
+                Ok(auth) => Some(auth),
+                Err(error) => {
+                    eprintln!("portal browser sign-in unavailable: {error}");
+                    None
+                }
+            },
+            token,
+        })
     };
     private_dir(&path)?;
     let state = library(&path, true)?;
@@ -111,7 +127,7 @@ pub fn serve(path: PathBuf, port: u16) -> io::Result<()> {
         thread_handles.extend(workers(front, state, portal, false));
     } else if thread_handles.is_empty() {
         return Err(io::Error::other(
-            "portal needs an owner socket or both credential verifiers",
+            "portal needs an owner socket or an upload-token verifier",
         ));
     } else {
         println!("Portal owner socket ready");
@@ -169,47 +185,42 @@ fn route(
     if request.method() == &Method::Options && cross.is_some() {
         return ingest_response(request, 204, "", cross);
     }
-    if origin
-        .as_deref()
-        .is_some_and(|value| value != "https://tape.api.haus")
-        && cross.is_none()
-    {
+    if origin.as_deref().is_some_and(|value| value != ORIGIN) && cross.is_none() {
         return reply(request, 403, "text/plain", "invalid origin");
     }
     if !local {
         let Some(credentials) = &portal.credentials else {
             return reply(request, 503, "text/plain", "portal sign-in unavailable");
         };
-        let auth = header_value(&request, "Authorization").unwrap_or("");
-        let bearer = ingest
-            && auth
+        if ingest {
+            let bearer = header_value(&request, "Authorization")
+                .unwrap_or("")
                 .strip_prefix("Bearer ")
                 .is_some_and(|value| equal(&digest_bytes(value.as_bytes()), &credentials.token));
-        let authenticated = auth
-            .strip_prefix("Basic ")
-            .and_then(|value| STANDARD.decode(value).ok())
-            .is_some_and(|value| {
-                value
-                    .strip_prefix(b"owner:")
-                    .is_some_and(|password| equal(&digest_bytes(password), &credentials.password))
-            });
-        if !authenticated && !bearer {
-            if ingest {
+            if !bearer {
                 return ingest_response(request, 401, "invalid portal credential", cross);
             }
-            return request.respond(
-                Response::from_string("Frametape owner login")
-                    .with_status_code(401)
-                    .with_header(header(
-                        "WWW-Authenticate",
-                        "Basic realm=\"Frametape\", charset=\"UTF-8\"",
-                    ))
-                    .with_header(header("Cache-Control", "no-store")),
+            return portal.ingest(request, &route, state, cross);
+        }
+        let Some(browser) = &credentials.browser else {
+            return reply(request, 503, "text/plain", "Passkey sign-in is unavailable");
+        };
+        if route.starts_with("auth/") {
+            return browser.handle(request, &route);
+        }
+        if !browser.signed_in(&request) {
+            if route.is_empty() && request.method() == &Method::Get {
+                return browser.screen(request);
+            }
+            return reply(
+                request,
+                401,
+                "text/plain",
+                "Sign in to FrameTape. If the catalog is open, reload it to sign in again.",
             );
         }
-        if !bearer
-            && matches!(request.method(), &Method::Post | &Method::Put)
-            && origin.as_deref() != Some("https://tape.api.haus")
+        if matches!(request.method(), &Method::Post | &Method::Put)
+            && origin.as_deref() != Some(ORIGIN)
         {
             return reply(request, 403, "text/plain", "invalid origin");
         }

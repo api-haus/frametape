@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · FrameTape</title>
+<style>
+  :root { color-scheme: dark; --background: #101216; --panel: #1b1e24; --line: #404751; --text: #e4e7ec; --muted: #a8afbb; --accent: #ffb53d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--background); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  main { width: min(100%, 400px); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: clamp(22px, 6vw, 36px); }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.035em; margin: 0 0 6px; }
+  p { margin: 0 0 22px; color: var(--muted); }
+  #enrollment { display: none; margin-bottom: 16px; }
+  form[data-mode="enroll"] #enrollment { display: block; }
+  label { display: block; margin-bottom: 6px; }
+  input, button { width: 100%; min-height: 44px; border-radius: 5px; padding: 10px 12px; font: inherit; }
+  input { color: var(--text); background: var(--background); border: 1px solid var(--line); }
+  button { border: 0; color: #17120a; background: var(--accent); font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  #status { margin: 14px 0 0; font-size: 13px; }
+  #status:empty { margin: 0; }
+</style>
+<main>
+  <h1>FrameTape</h1>
+  <p id="instructions">Sign in to your recording library.</p>
+  <form id="signin" data-mode="__SIGNIN_MODE__" method="post" action="/auth/start">
+    <input type="hidden" name="username" autocomplete="username" value="owner">
+    <div id="enrollment">
+      <label for="password">Portal password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password">
+    </div>
+    <button type="submit" id="submit" disabled>Sign in with a passkey</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </form>
+  <noscript><p>Enable JavaScript to sign in with a passkey.</p></noscript>
+</main>
+<script type="module" src="/auth/signin.js"></script>
+</html>

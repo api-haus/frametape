@@ -41,6 +41,7 @@ export const host={
   saveMode:'recording',
   canOpen:!!window.frametapeNative,
   portal: document.documentElement.dataset.portal === 'true',
+  signout:async()=>{const response=await fetch('/auth/logout',{method:'POST'});if(!response.ok)throw Error(await response.text())},
   uploads:()=>json('uploading'),
   selectedId:new URL(location.href).searchParams.get('take'),
   list:()=>json('catalog'),

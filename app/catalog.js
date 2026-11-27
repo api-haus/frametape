@@ -85,6 +85,15 @@ $('open-file').onclick=()=>host.openFiles().catch(e=>library.showError(e.message
 $('open-folder').onclick=()=>host.openFolder().catch(e=>library.showError(e.message));
 $('download').onclick=()=>$('review').contentWindow?.postMessage({type:'export'},'*');
 if(host.portal){
+  if(host.signout){
+    const button=$('signout');button.hidden=false;
+    button.onclick=async()=>{
+      if(!leave())return;
+      button.disabled=true;
+      try{await host.signout();location.reload()}
+      catch(error){library.showError(error.message);button.disabled=false;}
+    };
+  }
   $('share').hidden=false;
   $('refresh').textContent='Refresh recordings';
   $('share').onclick=async()=>{

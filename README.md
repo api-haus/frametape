@@ -203,10 +203,18 @@ no private engine, game assets or third-party Box3D implementation is vendored.
 
 The portal uses the same catalog, video player, frame annotations and agent export as the local reviewer.
 Run `frametape portal RECORDINGS` behind a LAN-restricted HTTPS reverse proxy for
-`tape.api.haus`. The command listens on loopback when browser credentials are configured. It can serve the owner socket while browser access is being set up. Pass SHA-256 verifiers of two independent,
-random credentials through `FRAMETAPE_PORTAL_PASSWORD_SHA256` and `FRAMETAPE_PORTAL_TOKEN_SHA256`.
-Sign in as `owner` with the browser password. The upload token can write takes only.
-Keep both original credentials in the owner's vault.
+`tape.api.haus`. The browser listener binds to loopback. Pass the SHA-256 verifier of a random
+upload token through `FRAMETAPE_PORTAL_TOKEN_SHA256` and keep the original token in the owner's
+vault. It grants upload access only. The owner socket is available during browser setup.
+
+First-time passkey setup uses a separate enrollment password whose verifier is supplied through
+`FRAMETAPE_PORTAL_PASSWORD_SHA256`. Enter the password on the sign-in page, then choose a passkey
+provider such as 1Password. The portal stores the owner's public credential under the local
+FrameTape configuration directory. Future browser sign-ins use the passkey and receive an
+HTTPS-only session cookie. A service restart requires browsers to sign in again.
+If the passkey is lost, the workstation owner can stop the portal, move
+`$XDG_CONFIG_HOME/frametape/portal-passkey.json` aside, and restart to enroll again with the
+enrollment password. The default configuration directory is `~/.config/frametape`.
 
 The owner’s native recorders on the portal machine discover its private runtime socket. For a
 separate LAN device, supply a private IPv4 address as `FRAMETAPE_PORTAL_LAN_IP` and pass its
