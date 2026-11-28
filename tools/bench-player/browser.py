@@ -27,8 +27,9 @@ try:
  c.call('Page.addScriptToEvaluateOnNewDocument',{'source':"if(window===parent){window.__records=[];window.ipc={postMessage:s=>window.__records.push(s)}};"+flag+(root/'tools/bench-player/instrument.js').read_text()})
  c.call('Page.navigate',{'url':(root/'web/app/frametape.html').as_uri()});time.sleep(2)
  c.call('Page.setInterceptFileChooserDialog',{'enabled':True})
- r=c.read("(()=>{const b=document.querySelector('#open-file').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()")
- for t in ['mousePressed','mouseReleased']:c.call('Input.dispatchMouseEvent',{'type':t,'button':'left','clickCount':1,**r})
+ for selector in ('#file-menu-button','#open-file'):
+  r=c.read(f"(()=>{{const b=document.querySelector({json.dumps(selector)}).getBoundingClientRect();return {{x:b.x+b.width/2,y:b.y+b.height/2}}}})()")
+  for t in ['mousePressed','mouseReleased']:c.call('Input.dispatchMouseEvent',{'type':t,'button':'left','clickCount':1,**r})
  node=c.call('DOM.querySelector',{'nodeId':c.call('DOM.getDocument')['root']['nodeId'],'selector':'#local-recording-files'})['nodeId']
  c.call('DOM.setFileInputFiles',{'nodeId':node,'files':[recording]})
  want='playback'if mode=='play'else'steps';end=time.monotonic()+420

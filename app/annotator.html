@@ -61,10 +61,15 @@ button { background:var(--control); color:var(--fg); border:1px solid var(--line
 #timeline-rail { grid-row:2; }
 #scrob { grid-row:3; min-height:0; display:flex; flex-direction:column; background:var(--panel); overflow:auto; }
 #scrob[hidden] { display:none; }
-#transport { display:flex; flex:none; gap:3px; align-items:center; padding:4px 8px; border-bottom:1px solid var(--line); }
-#transport button { flex:none; min-width:38px; }
-#transport #play { background:var(--selected); border-color:#657c84; color:var(--accent); }
-#transport #play:hover { background:var(--hover); }
+#transport { display:flex; flex:none; gap:6px; align-items:center; padding:4px 8px; border-bottom:1px solid var(--line); }
+#playback-controls { display:flex; flex:none; overflow:hidden; background:var(--control); border:1px solid var(--line); border-radius:5px; }
+#playback-controls button.icon-button { position:relative; min-width:34px; min-height:30px; padding:0; border:0; border-radius:0; background:transparent; }
+#playback-controls button:not(:disabled):hover { background:var(--hover); }
+#playback-controls button:focus-visible { outline-offset:-2px; }
+#playback-controls button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+#playback-controls #play { min-width:40px; color:var(--accent); }
+#playback-controls #play[data-icon=pause] { background:var(--selected); }
+#save.icon-button { min-height:32px; flex:none; }
 #transport > span { margin-left:6px; } #transport #status { color:var(--dim); margin-left:auto; }
 #track { display:block; flex:1; width:100%; min-height:26px; }
 button:not(:disabled):hover { background:var(--hover); } button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
@@ -100,7 +105,9 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   .transform-field, #transform-ratio.icon-button { min-height:40px; }
   .transform-field input, .brush-size-fields input[type=number] { font-size:16px; width:5.5ch; }
   #tools-panel button.icon-button, #transport button.icon-button { min-height:40px; }
+  #playback-controls button.icon-button { min-width:38px; min-height:40px; }
 }
+@media(max-width:225px) { #transport { padding-inline:3px; } #playback-controls button.icon-button { min-width:28px; } }
 @media(max-height:409px) and (min-width:520px) and (max-width:590px) {
   #transform-values { grid-template-columns:auto auto auto; justify-content:start; }
   .transform-group:first-child { grid-area:auto; }
@@ -125,9 +132,14 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
 <div id="timeline-rail"></div>
 <section id="scrob" aria-label="Timeline">
   <div id="transport">
-    <button id="first" title="First frame (Home)">First</button><button id="back" title="Previous frame (←)">Back</button>
-    <button id="play" title="Play / pause (Space)">Play</button><button id="fwd" title="Next frame (→)">Next</button><button id="last" title="Last frame (End)">Last</button>
-    <span id="clock"></span><button id="save" title="Ctrl+S">Save</button><button id="copy">Save copy</button><span id="status"></span>
+    <div id="playback-controls" role="group" aria-label="Playback">
+      <button id="first" type="button" title="First frame (Home)">First frame</button>
+      <button id="back" type="button" title="Previous frame (←)">Previous frame</button>
+      <button id="play" type="button" title="Play / pause (Space)">Play</button>
+      <button id="fwd" type="button" title="Next frame (→)">Next frame</button>
+      <button id="last" type="button" title="Last frame (End)">Last frame</button>
+    </div>
+    <span id="clock"></span><button id="save" type="button" title="Save (Ctrl/⌘+S)">Save</button><span id="status"></span>
   </div>
   <canvas id="track"></canvas>
 </section>
@@ -521,7 +533,7 @@ const brushSize=mountBrushSize({
   ink,button:widthButton,pen:document.querySelector('[data-t=brush]'),iconButton,mediaSize,read:()=>width,
   write:value=>{width=value},persist:keepTools,isBrush:()=>tool==='brush',isBusy:editingGesture,
 });
-const transportIcons={first:'first',back:'back',play:'play',fwd:'next',last:'last',save:'save',copy:'copy',undo:'undo',redo:'redo','label-done':'check'};
+const transportIcons={first:'first',back:'left',play:'play',fwd:'right',last:'last',save:'save',undo:'undo',redo:'redo','label-done':'check'};
 for (const [id,icon] of Object.entries(transportIcons)) {
   const button=$(id);
   iconButton(button,icon,button.textContent,button.title || button.textContent);
@@ -555,10 +567,8 @@ async function exportCopy(){
   try{const pending=HOST.export(TAKE.id,JSON.parse(text),revision);$('status').textContent='Preparing annotated copy…';const result=await pending;$('status').textContent=result.state==='saved'?'Annotated copy saved':result.state==='cancelled'?'Export canceled · draft retained':'Download requested · draft retained';}
   catch(error){$('status').textContent='Export failed: '+error.message}
 }
-if (HOST.saveMode==='draft') iconButton($('save'),'download','Export .ftape','Export .ftape (Ctrl/⌘+S)');
-$('copy').hidden=HOST.saveMode==='draft';
-$('save').onclick=HOST.saveMode==='draft'?exportCopy:save;
-$('copy').onclick=exportCopy;
+$('save').hidden=HOST.saveMode==='draft';
+$('save').onclick=save;
 addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='export')exportCopy()});
 $('first').onclick = () => seek(0); $('last').onclick = () => seek(N - 1);
 $('back').onclick = () => player?.step(-1); $('fwd').onclick = () => player?.step(1);

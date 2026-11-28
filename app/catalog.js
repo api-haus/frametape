@@ -16,16 +16,51 @@ window.FrametapeDecodedFrames=DecodedFrames;
 window.frametapeAnnotationPointers=annotationPointers;
 window.frametapeSplitPane=mountSplitPane;
 window.frametapeEditorTools={...transforms,iconButton,mountBrushSize};
-for(const [id,icon] of Object.entries({'open-file':'file','open-folder':'folder',download:'download',share:'link',refresh:'refresh',toggle:'data',signout:'logout','close-details':'close'})){
-  const button=$(id);
-  iconButton(button,icon,button.textContent);
+iconButton($('close-details'),'close','Close');
+for(const trigger of document.querySelectorAll('#commands > button')){
+  const menu=$(trigger.getAttribute('popovertarget'));
+  const actions=()=>[...menu.querySelectorAll('button:enabled:not([hidden])')];
+  trigger.setAttribute('aria-expanded','false');
+  menu.addEventListener('beforetoggle',event=>{
+    const open=event.newState==='open';
+    trigger.setAttribute('aria-expanded',String(open));
+    if(open){
+      const rect=trigger.getBoundingClientRect();
+      menu.style.setProperty('--menu-x',rect.left+'px');
+      menu.style.setProperty('--menu-y',(rect.bottom+3)+'px');
+    }
+  });
+  trigger.addEventListener('keydown',event=>{
+    if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+    event.preventDefault();
+    if(!menu.matches(':popover-open'))trigger.click();
+    actions().at(event.key==='ArrowDown'?0:-1)?.focus();
+  });
+  menu.addEventListener('keydown',event=>{
+    const items=actions(), index=items.indexOf(event.target);
+    let next;
+    if(event.key==='ArrowDown')next=items[(index+1)%items.length];
+    else if(event.key==='ArrowUp')next=items[index>0?index-1:items.length-1];
+    else if(event.key==='Home')next=items[0];
+    else if(event.key==='End')next=items.at(-1);
+    if(next){event.preventDefault();next.focus()}
+  });
+  menu.addEventListener('click',event=>{
+    if(event.target.closest('button:enabled'))menu.hidePopover();
+  },true);
+}
+function dismissCommands(){
+  const menu=$('commands').querySelector(':popover-open');
+  if(!menu)return false;
+  menu.hidePopover();
+  return true;
 }
 const main=document.querySelector('main');
 const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',property:'--library-width',bindPointer:annotationPointers(document),limits:()=>{
   const width=main.clientWidth,max=Math.max(0,Math.min(Math.floor(width*(width<=680?.5:.64)),width-168));
   return [Math.min(132,max),max];
 }});
-if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';iconButton($('download'),'download','Export .ftape');}
+if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';$('download').textContent='Export .ftape';}
 let selected=null,openRequest,eventRequest,timer,dirty=false,eventFrame=null;
 const library=mountLibrary(host,open);
 async function open(id){
@@ -59,6 +94,11 @@ review.addEventListener('load',()=>{
   const {focused,play}=openRequest;
   openRequest=null;
   $('open-state').hidden=true;
+  // Native light dismissal only sees events in the document that owns the menu.
+  review.contentDocument.addEventListener('pointerdown',dismissCommands,true);
+  review.contentDocument.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&dismissCommands())event.preventDefault();
+  },true);
   if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
   if(matchMedia('(max-width:680px)').matches)libraryPane.setCollapsed(true);
   if(play)review.contentWindow?.frametapeTogglePlayback?.();
@@ -132,10 +172,13 @@ if(host.portal){
     };
   }
   $('share').hidden=false;
-  iconButton($('refresh'),'refresh','Refresh recordings');
+  let feedback;
   $('share').onclick=async()=>{
-    try{await navigator.clipboard.writeText(location.href);iconButton($('share'),'check','Copied');setTimeout(()=>iconButton($('share'),'link','Copy link'),1500)}
-    catch(error){library.showError(error.message)}
+    const status=$('command-status');
+    clearTimeout(feedback);
+    try{await navigator.clipboard.writeText(location.href);status.textContent='Link copied'}
+    catch{status.textContent='Could not copy link'}
+    feedback=setTimeout(()=>{status.textContent=''},2500);
   };
   const uploads=$('uploads');
   let revision;
