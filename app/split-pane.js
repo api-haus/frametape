@@ -23,24 +23,29 @@ const styles = `
 .pane-rail > .pane-lip:hover { background:var(--hover); }
 .pane-rail[data-axis=x] .pane-lip { right:0; top:50%; width:24px; height:44px; margin-top:-22px; border-radius:6px 0 0 6px; }
 .pane-rail[data-axis=y] .pane-lip { bottom:0; left:50%; width:44px; height:24px; margin-left:-22px; border-radius:6px 6px 0 0; }
-.pane-lip svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+.pane-lip svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
 .pane-rail[data-axis=x][data-collapsed=true] svg { transform:rotate(180deg); }
+.pane-rail[data-axis=x][data-reverse][data-collapsed=false] svg { transform:rotate(180deg); }
+.pane-rail[data-axis=x][data-reverse][data-collapsed=true] svg { transform:none; }
 .pane-rail[data-axis=y] svg { transform:rotate(-90deg); }
 .pane-rail[data-axis=y][data-collapsed=true] svg { transform:rotate(90deg); }
 .pane-resizer:focus-visible, .pane-lip:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 `;
 
 // The host supplies the layout bounds in CSS pixels. This control owns the size and collapsed state.
-export function mountSplitPane({container, pane, rail, axis, name, property, limits, measure, bindPointer}) {
+export function mountSplitPane({container, pane, rail, axis, name, property, limits, measure, bindPointer,
+  reverseX = false, initiallyCollapsed = () => false, onCollapse}) {
   const doc = container.ownerDocument, win = doc.defaultView;
-  const horizontal = axis === 'x', dimension = horizontal ? 'width' : 'height';
-  const coordinate = horizontal ? 'clientX' : 'clientY', direction = horizontal ? 1 : -1;
+  const getAxis = typeof axis === 'function' ? axis : () => axis;
+  const isCollapsed = () => collapsed ?? initiallyCollapsed();
   const storageKey = 'frametape-pane:' + pane.id;
-  let preferred, collapsed = false, size = 0, drag = null;
+  const preferred = {};
+  let collapsed, size = 0, drag = null;
   try {
     const saved = JSON.parse(win.localStorage.getItem(storageKey));
-    if (Number.isFinite(saved?.size)) preferred = saved.size;
-    collapsed = saved?.collapsed === true;
+    if (Number.isFinite(saved?.size)) preferred[getAxis()] = saved.size;
+    for (const key of ['x','y']) if (Number.isFinite(saved?.sizes?.[key])) preferred[key] = saved.sizes[key];
+    if (typeof saved?.collapsed === 'boolean') collapsed = saved.collapsed;
   } catch {}
 
   if (!doc.getElementById('pane-rail-style')) {
@@ -50,14 +55,13 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
     doc.head.append(style);
   }
   rail.classList.add('pane-rail');
-  rail.dataset.axis = axis;
+  rail.toggleAttribute('data-reverse', reverseX);
   const separator = doc.createElement('div'), lip = doc.createElement('button');
   separator.className = 'pane-resizer';
   separator.tabIndex = 0;
   separator.title = 'Resize ' + name.toLowerCase();
   separator.setAttribute('role', 'separator');
   separator.setAttribute('aria-label', name);
-  separator.setAttribute('aria-orientation', horizontal ? 'vertical' : 'horizontal');
   separator.setAttribute('aria-controls', pane.id);
   separator.setAttribute('aria-valuemin', '0');
   lip.type = 'button';
@@ -67,36 +71,46 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   rail.append(separator, lip);
 
   function render() {
-    rail.dataset.collapsed = collapsed;
-    pane.hidden = collapsed;
-    if (preferred === undefined && !collapsed) container.style.removeProperty(property);
-    const [min, max] = limits();
-    size = collapsed ? 0 : Math.round(Math.min(max, Math.max(min, preferred ?? pane.getBoundingClientRect()[dimension])));
+    const axis = getAxis(), closed = isCollapsed(), dimension = axis === 'x' ? 'width' : 'height';
+    rail.dataset.axis = axis;
+    rail.dataset.collapsed = closed;
+    if (pane.hidden !== closed) {
+      const moveFocus = closed && pane.contains(doc.activeElement);
+      pane.hidden = closed;
+      onCollapse?.(closed);
+      if (moveFocus) lip.focus();
+    }
+    if (preferred[axis] === undefined && !closed) container.style.removeProperty(property);
+    const [min, max] = limits(axis);
+    size = closed ? 0 : Math.round(Math.min(max, Math.max(min, preferred[axis] ?? pane.getBoundingClientRect()[dimension])));
     container.style.setProperty(property, `${size}px`);
+    separator.setAttribute('aria-orientation', axis === 'x' ? 'vertical' : 'horizontal');
     separator.setAttribute('aria-valuemax', max);
     separator.setAttribute('aria-valuenow', size);
-    separator.setAttribute('aria-valuetext', collapsed ? 'Collapsed' : `${size} pixels`);
-    lip.setAttribute('aria-expanded', !collapsed);
-    lip.title = (collapsed ? 'Show ' : 'Hide ') + name.toLowerCase();
+    separator.setAttribute('aria-valuetext', closed ? 'Collapsed' : `${size} pixels`);
+    lip.setAttribute('aria-expanded', !closed);
+    lip.title = (closed ? 'Show ' : 'Hide ') + name.toLowerCase();
     lip.setAttribute('aria-label', lip.title);
   }
   function save() {
-    try { win.localStorage.setItem(storageKey, JSON.stringify({size:preferred, collapsed})); } catch {}
+    try { win.localStorage.setItem(storageKey, JSON.stringify({sizes:preferred, collapsed})); } catch {}
   }
   function setCollapsed(value) { collapsed = value; render(); }
-  function toggle() { setCollapsed(!collapsed); save(); }
+  function toggle() { setCollapsed(!isCollapsed()); save(); }
   lip.addEventListener('click', toggle);
   separator.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key;
     const step = event.shiftKey ? 48 : 16;
     if (key === 'Enter' || key === 'Home') {
-      if (key === 'Enter' || !collapsed) toggle();
+      if (key === 'Enter' || !isCollapsed()) toggle();
     } else {
-      const [min, max] = limits();
-      if (key === 'End') preferred = max;
-      else if (key === (horizontal ? 'ArrowRight' : 'ArrowUp')) preferred = Math.min(max, size + step);
-      else if (key === (horizontal ? 'ArrowLeft' : 'ArrowDown')) preferred = Math.max(min, size - step);
+      const axis = getAxis(), [min, max] = limits(axis);
+      const grow = axis === 'x' ? (reverseX ? 'ArrowLeft' : 'ArrowRight') : 'ArrowUp';
+      const shrink = axis === 'x' ? (reverseX ? 'ArrowRight' : 'ArrowLeft') : 'ArrowDown';
+      if (key === 'End') preferred[axis] = max;
+      else if (key === grow) preferred[axis] = Math.min(max, size + step);
+      else if (key === shrink) preferred[axis] = Math.max(min, size - step);
       else return;
       collapsed = false;
       render();
@@ -106,15 +120,16 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   });
   bindPointer(separator, {
     start(event) {
-      if (collapsed) return;
-      drag = {at:event[coordinate], size};
+      if (isCollapsed()) return;
+      const axis = getAxis(), coordinate = axis === 'x' ? 'clientX' : 'clientY';
+      drag = {axis, coordinate, at:event[coordinate], size};
       rail.dataset.dragging = '';
       event.preventDefault();
     },
     move(event) {
-      if (!drag) return;
-      const [min, max] = limits();
-      preferred = Math.min(max, Math.max(min, drag.size + direction * (event[coordinate] - drag.at)));
+      if (!drag || getAxis() !== drag.axis) return;
+      const [min, max] = limits(drag.axis), direction = drag.axis === 'x' && !reverseX ? 1 : -1;
+      preferred[drag.axis] = Math.min(max, Math.max(min, drag.size + direction * (event[drag.coordinate] - drag.at)));
       render();
     },
     finish() {
@@ -128,5 +143,5 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   observer.observe(container);
   if (measure) observer.observe(measure);
   render();
-  return {setCollapsed};
+  return {setCollapsed, toggle, refresh:render};
 }

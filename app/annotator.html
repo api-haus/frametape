@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
 body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,min(150px,26dvh)); }
-#stage { grid-row:1; display:grid; grid-template:"values values" auto "tools picture" minmax(0,1fr) / 66px minmax(0,1fr); min-height:0; }
+#stage { grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / 66px minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
 #surface { grid-area:picture; position:relative; min-height:0; background:#141512; }
 #transform-home { grid-area:values; }
 #transform-values { position:relative; display:grid; grid-template-columns:auto auto auto minmax(0,1fr); gap:7px 12px; align-items:center; padding:6px 8px; background:var(--panel); border-bottom:1px solid var(--line); }
@@ -35,7 +35,6 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 #frame video, #frame canvas { position:absolute; inset:0; width:100%; height:100%; }
 #frame video, #coverage { pointer-events:none; }
 #coverage { position:absolute; top:8px; right:12px; padding:4px 8px; background:var(--bg); }
-#surface:has(#objects-toggle:not([hidden])) #coverage { inset-inline:8px auto; max-width:calc(100% - 98px); }
 #coverage:empty { display:none; }
 #ink, #track { touch-action:none; }
 #label-editor { position:absolute; z-index:4; display:flex; align-items:stretch; gap:4px; width:min(285px,100%); }
@@ -49,13 +48,13 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 .brush-size-fields input[type=number] { width:6.5ch; min-width:0; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; padding:4px; }
 .brush-preview { position:absolute; transform:translate(-50%,-50%); width:var(--brush-diameter); height:var(--brush-diameter); outline:1px solid white; box-shadow:0 0 0 2px #000a; border-radius:50%; pointer-events:none; }
 #tools-panel { grid-area:tools; display:flex; flex-direction:column; gap:5px; min-width:0; min-height:0; overflow:hidden auto; background:var(--panel); border-inline-end:1px solid var(--line); padding:5px; scrollbar-width:thin; }
-#objects-toggle.icon-button { position:absolute; z-index:2; inset:4px 4px auto auto; flex-direction:row; min-height:26px; gap:5px; padding:2px 6px; background:var(--panel); }
-#objects-toggle.icon-button:hover { background:var(--hover); }
-#objects { --hex-width:70px; --swatch-width:28px; --value-width:calc(var(--hex-width) + var(--swatch-width) + 4px); --field-height:24px; grid-area:picture; justify-self:end; z-index:5; display:flex; flex-direction:column; width:min(224px,100%); min-height:0; background:var(--panel); border-inline-start:1px solid var(--line); }
-#objects[hidden], #objects-toggle[hidden], #objects [hidden] { display:none; }
+#object-rail { grid-area:rail; }
+#object-rail[data-axis=y] .pane-lip { top:0; bottom:auto; border-radius:0 0 6px 6px; }
+#objects { --hex-width:70px; --swatch-width:28px; --value-width:calc(var(--hex-width) + var(--swatch-width) + 4px); --field-height:24px; grid-area:objects; display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--panel); }
+#objects[hidden], #objects [hidden] { display:none; }
 .object-heading { display:flex; align-items:center; justify-content:space-between; min-width:0; padding:2px 5px 2px 8px; }
 .object-heading h2 { margin:0; min-width:0; font-size:12px; font-weight:650; }
-#objects > .object-heading, #object-inspector-head { background:var(--control); border-bottom:1px solid var(--line); }
+#objects > .object-heading, #object-inspector-head { min-height:calc(var(--field-height) + 4px); background:var(--control); border-bottom:1px solid var(--line); }
 #objects .object-action { min-height:var(--field-height); min-width:var(--field-height); padding:0; border-color:transparent; background:transparent; color:var(--dim); }
 #objects .object-action:hover, #objects .object-action:focus-visible { color:var(--fg); background:var(--hover); }
 .object-action span { display:none; }
@@ -106,13 +105,8 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 #object-transform .transform-scrub { min-width:20px; padding-inline:3px; }
 #object-transform #transform-ratio { min-height:var(--field-height); min-width:24px; }
 #object-transform #transform-hint { display:none; }
-@media(min-width:521px) {
-  #stage[data-objects-open] { grid-template:"values values objects" auto "tools picture objects" minmax(0,1fr) / 66px minmax(0,1fr) 224px; }
-  #objects { grid-area:objects; width:100%; }
-}
 @media(any-pointer:coarse) {
   #objects { --field-height:32px; --hex-width:82px; }
-  #objects-toggle.icon-button { min-height:36px; }
   .object-field input[type=checkbox] { min-height:18px; width:18px; }
   .object-field :is(input,select,textarea) { font-size:16px; }
 }
@@ -145,9 +139,8 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
 #status { min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; } #clock { font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0; }
 @media(max-width:700px) { #transform-hint { display:none; } }
 @media(max-width:520px) and (min-height:410px) {
-  #stage { grid-template:"tools" auto "values" auto "picture" minmax(0,1fr) / minmax(0,1fr); }
-  #stage[data-objects-open] { grid-template:"tools" auto "values" auto "picture" minmax(0,1fr) "objects" fit-content(48%) / minmax(0,1fr); }
-  #objects { grid-area:objects; width:100%; display:grid; grid-template: "heading heading" auto "list inspector" minmax(0,1fr) / minmax(82px,33%) minmax(0,1fr); border-inline-start:0; border-top:1px solid var(--line); }
+  #stage { grid-template:"tools" auto "values" auto "picture" minmax(0,1fr) "rail" auto "objects" minmax(0,var(--objects-size,min(46%,272px))) / minmax(0,1fr); }
+  #objects { display:grid; grid-template: "heading heading" auto "list inspector" minmax(0,1fr) / minmax(82px,33%) minmax(0,1fr); }
   #objects > .object-heading { grid-area:heading; border-bottom:1px solid var(--line); }
   #object-list-panel { grid-area:list; max-height:none; border-bottom:0; border-inline-end:1px solid var(--line); }
   #objects:has(#object-list-empty:not([hidden])) #object-list-panel { grid-area:2/1/3/-1; border-inline-end:0; }
@@ -201,12 +194,11 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   <div id="surface">
     <div id="frame"><video id="v" muted playsinline preload="auto"></video><canvas id="decoded-frame" style="visibility:hidden;pointer-events:none" aria-hidden="true"></canvas><span id="coverage"></span><canvas id="ink" aria-label="Annotation canvas"></canvas></div>
     <div id="label-editor" hidden><textarea id="label" rows="1" aria-label="Annotation text" placeholder="Handwrite or type"></textarea><button id="label-done" type="button">Done</button></div>
-    <button type="button" id="objects-toggle" aria-controls="objects">Elements</button>
   </div>
+  <div id="object-rail"></div>
   <aside id="objects" aria-label="Elements and properties" hidden>
     <header class="object-heading">
       <h2 id="objects-heading">Elements</h2>
-      <button type="button" id="objects-close" class="object-action" aria-label="Hide elements">Hide elements</button>
     </header>
     <section id="object-list-panel" aria-labelledby="objects-heading">
       <ul id="object-list" aria-label="Elements on this frame"></ul>
@@ -676,30 +668,9 @@ function chooseTool(next) {
 }
 
 // The outliner and properties view share the canvas selection and edit transactions.
-const objects=$('objects'), objectsToggle=$('objects-toggle'), objectsClose=$('objects-close');
+const objects=$('objects'), objectRail=$('object-rail'), stage=$('stage');
 const transformValues=$('transform-values'), transformHome=$('transform-home'), transformDetails=$('object-transform');
-iconButton(objectsToggle,'layers','Elements','Show elements and properties');
-iconButton(objectsClose,'close','Hide elements');
 iconButton($('object-delete'),'trash','Delete element');
-const docked=matchMedia('(min-width:760px)');
-function showObjects(open) {
-  const focus = objects.contains(document.activeElement) || document.activeElement===objectsToggle;
-  objects.hidden=!open;
-  objectsToggle.hidden=open;
-  $('stage').toggleAttribute('data-objects-open',open);
-  objectsToggle.setAttribute('aria-expanded',String(open));
-  (open ? transformDetails : transformHome).append(transformValues);
-  transform.setInspector(open);
-  drawObjects();
-  if (focus) (open ? objectsClose : objectsToggle).focus();
-}
-objectsToggle.onclick=()=>{ if (!editingGesture()) showObjects(true); };
-objectsClose.onclick=()=>{ if (!editingGesture()) showObjects(false); };
-objects.addEventListener('keydown', event=>{
-  if (event.key==='Escape' && !event.defaultPrevented && !editingGesture() &&
-      !event.target.closest?.('input, textarea, select')) showObjects(false);
-});
-docked.addEventListener('change',event=>showObjects(event.matches));
 const outliner=mountOutliner({
   list:$('object-list'),empty:$('object-list-empty'),iconButton,defaultColour:DEFAULT_COLOUR,
   pick:key=>{
@@ -724,7 +695,7 @@ const properties=mountMarkProperties({
     if (selection && !editingGesture() && readMark(selection)===mark) {
       if (playing) setPlaying(false);
       eraseMark(selection);
-      ($('object-list').querySelector('button') ?? objectsClose).focus();
+      ($('object-list').querySelector('button') ?? objectRail.querySelector('button')).focus();
     }
   },
 });
@@ -742,7 +713,28 @@ function drawObjects() {
   $('properties-empty').hidden = !!mark;
   properties.render(mark);
 }
-showObjects(docked.matches);
+const portrait=matchMedia('(max-width:520px) and (min-height:410px)');
+const docked=matchMedia('(min-width:760px)');
+const elementsPane=parent.frametapeSplitPane({
+  container:stage, pane:objects, rail:objectRail, axis:()=>portrait.matches ? 'y' : 'x', reverseX:true,
+  name:'Elements', property:'--objects-size', initiallyCollapsed:()=>!docked.matches, bindPointer,
+  limits:axis=>{
+    const vertical=axis==='y';
+    const max=Math.floor(vertical ? stage.clientHeight*.6 : stage.clientWidth*.54);
+    return [Math.min(vertical ? 124 : 192,max),max];
+  },
+  onCollapse:closed=>{
+    (closed ? transformHome : transformDetails).append(transformValues);
+    transform.setInspector(!closed);
+    drawObjects();
+  },
+});
+portrait.addEventListener('change',elementsPane.refresh);
+docked.addEventListener('change',elementsPane.refresh);
+objects.addEventListener('keydown', event=>{
+  if (event.key==='Escape' && !event.defaultPrevented && !editingGesture() &&
+      !event.target.closest?.('input, textarea, select')) elementsPane.toggle();
+});
 transform.setActive(tool==='transform');
 
 // Save serialized revisions inside the single archive. Failed writes retain the authored document.
