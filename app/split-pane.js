@@ -19,7 +19,7 @@ const styles = `
 .pane-resizer:hover::after, .pane-rail[data-dragging] .pane-resizer::after { background:var(--accent); }
 .pane-rail[data-collapsed=true] .pane-resizer { background:transparent; cursor:default; }
 .pane-rail[data-collapsed=true] .pane-resizer::after { display:none; }
-.pane-rail > .pane-lip { position:absolute; display:grid; place-items:center; padding:0; background:var(--panel); color:var(--fg); touch-action:manipulation; }
+.pane-rail > .pane-lip { position:absolute; display:grid; place-items:center; padding:0; background:var(--panel); color:var(--fg); touch-action:none; }
 .pane-rail > .pane-lip:hover { background:var(--hover); }
 .pane-rail[data-axis=x] .pane-lip { right:0; top:50%; width:24px; height:44px; margin-top:-22px; border-radius:6px 0 0 6px; }
 .pane-rail[data-axis=y] .pane-lip { bottom:0; left:50%; width:44px; height:24px; margin-left:-22px; border-radius:6px 6px 0 0; }
@@ -98,6 +98,22 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   function setCollapsed(value) { collapsed = value; render(); }
   function toggle() { setCollapsed(!isCollapsed()); save(); }
   lip.addEventListener('click', toggle);
+  let touchPressed = false;
+  bindPointer(lip, {
+    start() { touchPressed = true; },
+    move() {},
+    finish(_event, canceled) { if (canceled) touchPressed = false; },
+  }, {pointerType:'touch'});
+  lip.addEventListener('touchend', event => {
+    if (!touchPressed) return;
+    touchPressed = false;
+    const touch = event.changedTouches[0];
+    if (event.touches.length || event.changedTouches.length !== 1 ||
+        doc.elementFromPoint(touch.clientX, touch.clientY) !== lip) return;
+    event.preventDefault();
+    lip.focus({preventScroll:true});
+    toggle();
+  }, {passive:false});
   separator.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key;

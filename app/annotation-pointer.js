@@ -34,12 +34,13 @@ export function annotationPointers(doc) {
     }
   }, true);
 
-  return function bind(surface, { start, move, finish: end }, { drawing = false, documentEvents = false } = {}) {
+  return function bind(surface, { start, move, finish: end }, { drawing = false, documentEvents = false, pointerType } = {}) {
     if (drawing) drawingSurfaces.add(surface);
     const owns = event => active?.surface === surface && event.pointerId === active.id;
     const events = documentEvents ? doc : surface;
     surface.addEventListener('pointerdown', event => {
-      if (active || event.button !== 0 || blocked.has(event.pointerId)) return;
+      if (active || event.button !== 0 || blocked.has(event.pointerId) ||
+          (pointerType && event.pointerType !== pointerType)) return;
       active = { surface, id: event.pointerId, type: event.pointerType, finish: end };
       surface.setPointerCapture(event.pointerId);
       start(event);
