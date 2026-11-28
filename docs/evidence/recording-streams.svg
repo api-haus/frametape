@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 478" role="img" aria-labelledby="title description" font-family="'Segoe Print', 'Comic Neue', system-ui, sans-serif">
+  <title id="title">One Frametape recording, multiple streams</title>
+  <desc id="description">Capture an app window with inputs and optionally add engine data. A single .ftape keeps video frames, input, simulation, telemetry, and profiling aligned to source frames. Configured recorders can stream data to the review hub during capture. A QA reviewer marks frame 42 and a coding agent inspects the same frame and its events.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="0.85">
+      <stop stop-color="#211b28"/>
+      <stop offset=".53" stop-color="#14151c"/>
+      <stop offset="1" stop-color="#152022"/>
+    </linearGradient>
+    <linearGradient id="foil" x2="1" y2=".55">
+      <stop stop-color="#ead8f3"/>
+      <stop offset=".5" stop-color="#f2eede"/>
+      <stop offset="1" stop-color="#bee2d6"/>
+    </linearGradient>
+    <pattern id="paper-grain" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="3" r=".55" fill="#f0e5fa" opacity=".13"/>
+      <circle cx="5" cy="7" r=".45" fill="#bee2d6" opacity=".12"/>
+    </pattern>
+    <filter id="pencil" x="-12%" y="-12%" width="124%" height="124%">
+      <feTurbulence type="fractalNoise" baseFrequency=".047" numOctaves="2" seed="5" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.2"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M1 1 9 5 1 9 3 5Z" fill="#d8c6e4"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="476" rx="22" fill="url(#paper)" stroke="#595165" stroke-width="2"/>
+  <rect x="2" y="2" width="956" height="474" rx="21" fill="url(#paper-grain)"/>
+  <text x="480" y="56" text-anchor="middle" fill="#fbf1fa" font-size="34" font-weight="700">One recording, multiple streams</text>
+
+  <g fill="none" stroke="#d8c6e4" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)" filter="url(#pencil)">
+    <path d="M189 231 Q228 213 268 235"/>
+    <path d="M693 242 Q722 237 747 184"/>
+    <path d="M693 247 Q722 252 747 317"/>
+  </g>
+
+  <g transform="translate(109 168)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-57-37 Q-56-46-46-46H46Q57-45 57-34V23Q56 31 47 31H-47Q-58 30-58 22Z" fill="#34303d" stroke="#e6d3ed" stroke-width="2.5" filter="url(#pencil)"/>
+    <path d="M-50 21-27-3-12 10 9-19 45 21Z" fill="#87b3a4" opacity=".42"/>
+    <path d="M-45 11-30-4-13 8 9-20 38 10" fill="none" stroke="#bce1d5" stroke-width="2.5"/>
+    <circle cx="31" cy="-23" r="6" fill="#efc58e"/>
+    <path d="M-6 34v12m12-12v12M-26 47h52" fill="none" stroke="#e6d3ed" stroke-width="2.5"/>
+    <path d="M27 43Q45 39 57 43L70 60Q73 69 64 70L54 64H33L23 70Q14 69 17 61Z" fill="#633e4f" stroke="#f0becf" stroke-width="2"/>
+    <path d="M29 54h12m-6-6v12m18-5h1m6-7h1" fill="none" stroke="#f5dce6" stroke-width="2.4"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="126" y="278" fill="#f8edf6" font-size="30" font-weight="700">Record</text>
+    <text x="126" y="308" fill="#f1e8ee" font-size="21">App or game</text>
+    <text x="126" y="337" fill="#d7c8dc" font-size="18">Pixels + input</text>
+    <text x="126" y="365" fill="#d7c8dc" font-size="18">Add engine data</text>
+  </g>
+
+  <g>
+    <path d="M291 102H625L689 164V403Q690 418 674 418H290Q274 419 274 401V118Q274 102 291 102Z" fill="#22212b" stroke="#cfbedb" stroke-width="2.5" filter="url(#pencil)"/>
+    <path d="M625 103v47q0 13 12 13h51Z" fill="url(#foil)" stroke="#d8cbdf" stroke-width="1.5"/>
+    <text x="299" y="146" fill="#f9ecfa" font-size="31" font-weight="700">issue.ftape</text>
+    <path d="M298 163H605" stroke="#756780" stroke-width="1.5"/>
+    <rect x="539" y="175" width="58" height="208" rx="13" fill="#c9a7de" fill-opacity=".13"/>
+    <path d="M568 211V386" fill="none" stroke="#e4c9f4" stroke-width="1.5" stroke-dasharray="3 5"/>
+    <text x="300" y="198" fill="#d9cbdc" font-size="18">Source frame</text>
+    <g text-anchor="middle" font-size="18" font-weight="650">
+      <text x="505" y="198" fill="#d9cbdc">41</text>
+      <text x="568" y="198" fill="#f4defe">42</text>
+      <text x="631" y="198" fill="#d9cbdc">43</text>
+    </g>
+    <g font-size="21" font-weight="600">
+      <text x="300" y="235" fill="#efd19d">Frames</text>
+      <text x="300" y="270" fill="#bde2d5">Input</text>
+      <text x="300" y="305" fill="#efbfd4">Simulation</text>
+      <text x="300" y="340" fill="#bbd9e7">Telemetry</text>
+      <text x="300" y="375" fill="#e3c7f3">Profiling</text>
+    </g>
+    <g fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke="#efd19d">
+        <path d="M479 227h16m31 0h24m36 0h24m42 0h15" opacity=".64"/>
+        <rect x="495" y="219" width="21" height="16" rx="3" opacity=".65"/>
+        <rect x="556" y="217" width="24" height="20" rx="3" fill="#e9bb82" fill-opacity=".16"/>
+        <path d="m564 231 5-8 5 7" stroke-width="1.4"/>
+        <rect x="620" y="219" width="21" height="16" rx="3" opacity=".65"/>
+      </g>
+      <path d="M479 262h35l5-8 5 8h31l5-8 8 15 7-9 5 2h87" stroke="#bde2d5"/>
+      <path d="M479 297h26l16-5 18 5h13m32 0h24l12-7 14 7h33" stroke="#efbfd4" opacity=".8"/>
+      <path d="m558 296 7-6 10 4 3 7-11 5Z" stroke="#efbfd4" fill="#efbfd4" fill-opacity=".22"/>
+      <path d="M479 332q24 6 39-3t29 1q11 7 21-2t30-1q29 9 69-3" stroke="#bbd9e7"/>
+      <path d="M479 367h15v-5h37v5h21v-11h32v11h31v-7h26v7h26" stroke="#e3c7f3"/>
+    </g>
+    <path d="M298 390H661" stroke="#756780" stroke-width="1.5"/>
+    <text x="482" y="409" text-anchor="middle" fill="#e1d2e6" font-size="16">Channels on a shared frame timeline</text>
+  </g>
+
+  <g transform="translate(826 148)" fill="none" stroke="#efc6dd" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" filter="url(#pencil)">
+    <rect x="-40" y="-22" width="60" height="47" rx="7" fill="#422a3d"/>
+    <path d="M-24-5h23m-23 10h14"/>
+    <path d="m1 17 8-3 32-31-6-6-32 31Z" fill="#d9a9c7"/>
+    <path d="m31-19 6 6"/>
+  </g>
+  <g transform="translate(826 290)" fill="none" stroke="#bde2d5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#pencil)">
+    <rect x="-36" y="-23" width="72" height="47" rx="8" fill="#263b39"/>
+    <path d="M-21-9-11 0-21 9M-4 9h20"/>
+    <path d="M-26-31h52" stroke-opacity=".46"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="826" y="211" fill="#f8edf6" font-size="28" font-weight="700">QA marks</text>
+    <text x="826" y="238" fill="#f1ccdf" font-size="20">Frame 42</text>
+    <text x="826" y="353" fill="#f8edf6" font-size="28" font-weight="700">Agent inspects</text>
+    <text x="826" y="380" fill="#c8e9dd" font-size="20">Frame 42</text>
+  </g>
+
+  <text x="480" y="452" text-anchor="middle" fill="#e1d2e6" font-size="19">Optional live upload · One archive after capture</text>
+</svg>

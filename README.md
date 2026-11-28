@@ -2,53 +2,60 @@
 <h1 align="center">Frametape</h1>
 <p align="center"><strong>Game QA recordings with frame-linked evidence</strong></p>
 <p align="center">
-  <a href="#one-file-per-playtest">The recording</a> ·
+  <a href="#one-recording-multiple-streams">The recording</a> ·
   <a href="#try-it">Try it</a> ·
+  <a href="#use-it-in-your-project">Integration</a> ·
   <a href="#hand-off-to-an-agent">Agent handoff</a> ·
-  <a href="#integrate-capture">Integrations</a> ·
   <a href="docs/usage.md">User guide</a>
 </p>
 
-Record a playtest once. A single `.ftape` keeps **gameplay frames, simulation, telemetry, profiling, and QA marks** on the same timeline. Mark the frame where the bug happens and share the recording with a developer or coding agent.
+Record a playtest once. A single `.ftape` keeps **gameplay frames, input, simulation, telemetry, profiling, and QA marks** on the same timeline. Mark the frame where the bug happens and share the recording with a developer or coding agent.
 
 ![Frametape reviewer showing an off-road rally game at frame 42, with an annotation pointing to a wheel clipping through a curb](docs/evidence/readme-game-review.webp)
 
 *Rally QA mockup in the Frametape reviewer. Frame 42 links the marked wheel to a physics step, suspension telemetry, and a CPU scope.*
 
-## One file per playtest
+## One recording, multiple streams
 
-| Evidence | What the recording carries |
-| --- | --- |
-| **Gameplay frames** | Encoded video with explicit source-frame IDs and timestamps. |
-| **Simulation** | Physics steps mapped to render frames, plus original recordings such as Box3D `.b3rec` files when supplied by the host. |
-| **Telemetry** | Input, state, and custom events such as vehicle speed and suspension travel. |
-| **Profiling** | Timed scopes and original profiler traces supplied by the host. |
-| **QA annotations** | Arrows, boxes, and notes saved with their source frame or range. |
+[![An app or game feeds one Frametape archive. Video, input, simulation, telemetry, and profiling share a timeline. QA marks frame 42 and the coding agent inspects that same frame.](docs/evidence/recording-streams.svg)](docs/evidence/recording-streams.svg)
 
-Configured recorders can **stream video, events, and growing attachments to the private review hub during capture**. When capture ends, the hub validates and publishes one `.ftape` with a link ready to share. The ZIP archive preserves original attachment bytes and identifies missing or repeated pictures in its frame map. [Recording format](docs/format.md) · [Portal setup](docs/usage.md#lan-portal)
+Each `.ftape` contains a **source-frame map**, timestamped channel events, and original attachments such as video, simulation recordings, and profiler traces. Frame IDs connect notes and events to the right picture. The map identifies missing and repeated pictures, and timestamps align independently sampled events. [Recording format](docs/format.md)
 
-## Capture, review, share
-
-1. **Capture a playtest.** Record a game window or embed capture in your game to add engine data.
-2. **Mark the moment.** Find the recording in the catalog, step to the source frame, and add an arrow, box, or note. Edits save automatically. The standalone browser reviewer saves a local draft.
-3. **Share the evidence.** Copy the private portal link or hand over the `.ftape` file. A developer or coding agent can inspect the marks and matching events, then export annotated stills.
+Configured recorders can **stream video, frame and event records, and growing attachments to the private review hub during capture**. The hub validates and publishes one shareable `.ftape` when the take closes. The archive keeps original payloads in standard ZIP, JSON, and JSONL. [Portal setup](docs/usage.md#lan-portal)
 
 ## Try it
 
-**Record a game window on Linux.** With Rust, FFmpeg and FFprobe installed, run this on Hyprland.
+**Review a sample in your browser.** Save the [standalone reviewer](https://raw.githubusercontent.com/api-haus/frametape/main/web/app/frametape.html) and the [sample recording](https://raw.githubusercontent.com/api-haus/frametape/main/docs/evidence/browser-input.ftape) to disk. Open the HTML, choose **File → Open recording**, and add a mark. The browser autosaves the draft. Use **File → Export .ftape** to share an annotated copy. The first open may fetch the browser codec.
+
+## Use it in your project
+
+### Record an existing app
+
+On Linux with Hyprland, capture a game, editor, or other app window without changing its code. One `.ftape` holds the window’s rendered frames and raw input events on a shared clock. Install the CLI with Rust, FFmpeg, and FFprobe available. [Capture requirements and permissions](docs/usage.md#install-and-capture)
 
 ```bash
 cargo install --git https://github.com/api-haus/frametape --locked frametape-cli
-frametape setup
+frametape windows
+frametape record issue.ftape --app your-app-class
 ```
 
-Focus the game. Press **Super+Shift+R** to start, then press it again to stop. Run `frametape app` to open the recording catalog. To add simulation, telemetry, and profiling from your game, use the [engine integrations](#integrate-capture). For permissions and encoder options, see the [capture guide](docs/usage.md#install-and-capture).
+Use the window class listed by `frametape windows`. Press **Ctrl+C** to finish the recording, then run `frametape app issue.ftape`. Step to the bug, add an arrow, box, or note, and give the annotated file to a teammate or coding agent. Edits autosave. For repeat captures, `frametape setup` enables the **Super+Shift+R** toggle for the foreground window.
 
-**Try annotations in your browser.** Use **Save link as…** on the [standalone reviewer](https://raw.githubusercontent.com/api-haus/frametape/main/web/app/frametape.html) and the [sample recording](https://raw.githubusercontent.com/api-haus/frametape/main/docs/evidence/browser-input.ftape). Open the HTML from disk, then choose **File → Open recording** and select the sample. Step through the take, draw a mark, and use **File → Export annotated copy** to save a shareable file. Review runs on your device. The first open of a recording may fetch the browser codec.
+### Add engine data
+
+Give each rendered frame a source-frame ID and a monotonic timestamp. Register a channel for each data stream and emit events with that frame ID or a timestamp on the same clock. Attach existing simulation and profiler files in their original formats. Finish the take to write one `.ftape`.
+
+| Host | Integration |
+| --- | --- |
+| **Unreal** | Install the plugin and call `Start` and `Stop` around a take. Call `Frame` on each render and add engine data through `Event` and `Attach`. [Unreal plugin and examples](unreal/README.md) |
+| **Rust or C/C++** | Use `TapeWriter` or the C ABI to register channels, write frame and event records, and attach native payloads. Rust recorders can use `create_recording` and `stream_member` to stream to a configured hub. [Rust example](docs/usage.md#libraries) · [C header](include/frametape.h) |
+| **WebGPU** | Give the video producer the rendered texture, collect input and custom events, then package them with the browser bundle writer. [Browser producers](web/README.md) |
 
 ## Hand off to an agent
 
 Open a recording in the private LAN portal and choose **File → Copy link**. Give that link to a coding agent running on the portal machine. The agent can read the manifest, saved annotations, and frame events through the local owner socket. Set `TAKE_URL` to the copied link for the portal commands below.
+
+> Inspect frame 42. The front-right wheel clips through the curb. Check its physics and profiling events.
 
 ```bash
 frametape inspect-link "$TAKE_URL"
@@ -66,14 +73,5 @@ The export contains a marked-up PNG and a JSON manifest with source timing and m
 | Available now | Planned |
 | --- | --- |
 | Local folder catalog, native and browser review, and a private LAN portal for collecting recordings and sharing links. The portal uses passkey sign-in for reviewers and a local socket for agents. | A hosted, multi-tenant portal with separate team workspaces, so teams can collect and review recordings without running their own LAN service. |
-
-## Integrate capture
-
-| Host | Start here |
-| --- | --- |
-| Linux desktop | [CLI window capture and input](docs/usage.md#install-and-capture) |
-| Rust | [Recording library and channel example](docs/usage.md#libraries) |
-| C / C++ and Unreal | [C header](include/frametape.h) and [Unreal plugin](unreal/README.md) |
-| WebGPU | [Browser video and input producers](web/README.md) |
 
 [LAN portal setup](docs/usage.md#lan-portal) · [Verification and sample recordings](docs/evidence/README.md) · [Development](docs/usage.md#development) · [MIT License](LICENSE)
