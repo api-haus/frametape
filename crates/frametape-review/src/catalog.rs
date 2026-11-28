@@ -143,6 +143,7 @@ pub(crate) fn detail(id: &str, path: &Path) -> Value {
                 }
             }
             row["manifest"] = serde_json::to_value(&tape.manifest).map_err(io::Error::other)?;
+            row["annotated"] = json!(annotations.containers.iter().any(|c| !c.marks.is_empty()));
             row["labels"] = json!(
                 annotations
                     .containers

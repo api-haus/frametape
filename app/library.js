@@ -39,11 +39,14 @@ export function mountLibrary(host,open){
     visible.sort((a,b)=>(compare[canSort?order:'modified'](a,b)||compare.name(a,b)));
   }
 
-  function record(id){
-    if(records.has(id))return Promise.resolve(records.get(id));
-    if(!pending.has(id)){
+  function record(id,fresh=false){
+    if(fresh||!pending.has(id)){
+      if(!fresh&&records.has(id))return Promise.resolve(records.get(id));
       const current=records,requests=pending;
-      const request=host.record(id).then(row=>{current.set(id,row);return row}).finally(()=>requests.delete(id));
+      const request=host.record(id).then(row=>{
+        if(requests.get(id)===request)current.set(id,row);
+        return row;
+      }).finally(()=>{if(requests.get(id)===request)requests.delete(id)});
       pending.set(id,request);
     }
     return pending.get(id);
@@ -70,7 +73,7 @@ export function mountLibrary(host,open){
     try{
       await record(next.id);
     }catch(e){
-      current.set(next.id,{...next,error:e.message});
+      if(!current.has(next.id))current.set(next.id,{...next,error:e.message});
     }finally{
       reading=false;
       if(current===records&&((search.value&&matches(records.get(next.id),search.value.toLowerCase()))
@@ -104,13 +107,14 @@ export function mountLibrary(host,open){
 
   function makeRow(id){
     const li=document.createElement('li'),button=document.createElement('button'),img=document.createElement('img');
-    const text=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small');
+    const text=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small'),status=document.createElement('span');
+    status.className='take-status';
     button.className='take';button.onclick=()=>{if(button.getAttribute('aria-disabled')!=='true')open(id)};
     img.alt='';
     button.onfocus=()=>{focused=id};
     button.onblur=()=>{focused=null;schedule()};
-    text.append(name,detail);button.append(img,text);li.append(button);
-    return {li,button,img,name,detail};
+    text.append(name,status,detail);button.append(img,text);li.append(button);
+    return {li,button,img,name,detail,status};
   }
 
   function draw(){
@@ -138,7 +142,7 @@ export function mountLibrary(host,open){
     for(const stub of rows){
       const row=records.get(stub.id)||stub,id=row.id;
       if(!nodes.has(id))nodes.set(id,makeRow(id));
-      const node=nodes.get(id),{li,button,img,name,detail}=node;
+      const node=nodes.get(id),{li,button,img,name,detail,status}=node;
       if(node.index!==index){
         node.index=index;
         node.preview=false;
@@ -152,6 +156,9 @@ export function mountLibrary(host,open){
       li.setAttribute('aria-posinset',++position);
       button.setAttribute('aria-disabled',String(!!row.error));
       name.textContent=name.title=row.name;
+      status.hidden=typeof row.annotated!=='boolean'||!!row.error;
+      status.textContent=row.annotated?'Annotated':'Fresh';
+      status.classList.toggle('annotated',row.annotated===true);
       detail.textContent=row.error?'Unreadable · '+row.error:row.manifest
         ?`${(row.manifest.duration_ns/1e9).toFixed(1)} s · ${row.manifest.frame_count} frames · ${size(row.bytes)}`
         :'Loading details…';
@@ -210,6 +217,11 @@ export function mountLibrary(host,open){
       }
     },
     record,
+    async refreshRecord(id){
+      await record(id,true);
+      filter();
+      schedule();
+    },
     select(id){selected=id;schedule()},
     showError(message){error=message;schedule()},
   };

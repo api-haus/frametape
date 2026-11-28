@@ -368,6 +368,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
         "entry.js" => Some(include_str!("../../../app/entry.js")),
         "catalog.js" => Some(include_str!("../../../app/catalog.js")),
         "library.js" => Some(include_str!("../../../app/library.js")),
+        "annotation-pointer.js" => Some(include_str!("../../../app/annotation-pointer.js")),
         "host.js" => Some(include_str!("../../../app/host.js")),
         "player.js" => Some(include_str!("../../../app/player.js")),
         "decoded-frames.js" => Some(include_str!("../../../app/decoded-frames.js")),

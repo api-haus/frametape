@@ -49,6 +49,11 @@ async function draft(key,value,expected=0){
 function choose(directory=false){return new Promise(resolve=>{const input=document.createElement('input');input.type='file';input.hidden=true;input.id='local-recording-files';document.body.append(input);input.accept='.ftape';input.multiple=true;if(directory)input.webkitdirectory=true;input.onchange=()=>{resolve([...input.files]);input.remove()};input.oncancel=()=>{resolve([]);input.remove()};input.click()})}
 function saveBlob(blob,name){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function inline(value){return JSON.stringify(value).replaceAll('<','\\u003c').replaceAll('&','\\u0026')}
+function updateAnnotationDetails(row){
+ const {containers}=row.info.annotations;
+ row.annotated=containers.some(c=>c.marks.length>0);
+ row.labels=containers.flatMap(c=>c.marks.filter(m=>m.mark==='text').map(m=>m.text));
+}
 
 /** Browser filesystem/media host. Original attachments are retained byte-for-byte in saved copies. */
 export class BrowserReviewHost {
@@ -58,7 +63,7 @@ export class BrowserReviewHost {
   const id=crypto.randomUUID(),row={id,name:file.name,bytes:file.size,modified_ms:file.lastModified,file,handle};
   try{Object.assign(row,await read(file));row.manifest=row.info.manifest;
    try{const saved=await draft(row.revision);if(saved){row.info.annotations=JSON.parse(row.state.annotations(saved.annotations));row.draft=saved.annotations;row.draftGeneration=saved.generation}}catch(error){row.draftWarning='Browser draft storage unavailable: '+error.message}
-   row.labels=row.info.annotations.containers.flatMap(c=>c.marks.filter(m=>m.mark==='text').map(m=>m.text))}catch(error){row.error=error.message}
+   updateAnnotationDetails(row)}catch(error){row.error=error.message}
   const existing=[...this.rows.values()].find(old=>!old.error&&old.revision===row.revision);
   if(existing){row.state?.free();await row.reader?.close();this.selectedId=existing.id;return}
   this.rows.set(id,row);this.selectedId=id;
@@ -111,7 +116,7 @@ export class BrowserReviewHost {
   const row=this.row(id);if(revision!==row.revision)throw Error('Recording changed; reopen before saving');
   const canonical=row.state.annotations(JSON.stringify(annotations));
   const saved=await draft(row.revision,canonical,row.draftGeneration||0);row.draftGeneration=saved.generation;row.draft=canonical;row.info.annotations=JSON.parse(canonical);
-  row.labels=row.info.annotations.containers.flatMap(c=>c.marks.filter(m=>m.mark==='text').map(m=>m.text));
+  updateAnnotationDetails(row);
   return {revision:row.revision};
  }
  async export(id,annotations){

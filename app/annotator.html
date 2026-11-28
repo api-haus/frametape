@@ -7,28 +7,43 @@
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
 #stage { position:absolute; inset:0 0 150px 0; background:#000; }
+#stage, #track { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 #frame { position:absolute; }
 #frame video, #frame canvas { position:absolute; inset:0; width:100%; height:100%; }
-#label { position:absolute; display:none; background:#000c; color:#fff; border:1px solid var(--accent); font:inherit; padding:2px 4px; resize:none; z-index:3; }
-#toolbar { position:absolute; display:flex; flex-direction:column; gap:4px; width:52px; padding:4px; background:#1b1e24e6; border:1px solid var(--line); border-radius:6px; z-index:2; }
+#frame video, #coverage { pointer-events:none; }
+#ink, #track { touch-action:none; }
+#label { position:absolute; display:none; background:#000c; color:#fff; border:1px solid var(--accent); font:inherit; padding:2px 4px; resize:none; z-index:3; -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
+#tools-panel { position:absolute; left:6px; top:8px; bottom:8px; width:52px; display:flex; flex-direction:column; gap:4px; z-index:2; }
+#toolbar { display:flex; flex-direction:column; gap:4px; padding:4px; background:#1b1e24e6; border:1px solid var(--line); border-radius:6px; overflow:auto; }
 #toolbar button { width:42px; height:32px; padding:0; font-size:11px; }
+#toolbar > * { flex-shrink:0; }
 #toolbar input[type=color] { width:36px; height:24px; padding:0; border:0; background:none; }
 #toolbar input[type=range] { width:36px; }
+#history { display:grid; grid-template-columns:1fr 1fr; gap:3px; }
+#history button { display:grid; place-items:center; height:30px; padding:0; }
+#history svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+button:disabled { opacity:.45; cursor:default; }
 button { background:#262b33; color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; cursor:pointer; }
 button.on { background:var(--accent); border-color:var(--accent); color:#000; }
-#scrob { position:absolute; left:0; right:0; bottom:0; height:150px; background:var(--panel); border-top:1px solid var(--line); }
-#transport { height:28px; display:flex; gap:4px; align-items:center; padding:3px 8px; }
+#scrob { position:absolute; left:0; right:0; bottom:0; height:150px; display:flex; flex-direction:column; background:var(--panel); border-top:1px solid var(--line); }
+#transport { display:flex; gap:4px; align-items:center; padding:3px 8px; }
 #transport button { width:44px; height:26px; padding:0; flex-shrink:0; white-space:nowrap; }
 #transport span { margin-left:8px; } #status { color:var(--dim); margin-left:auto !important; }
-#track { display:block; width:100%; height:122px; }
+#track { display:block; flex:1; width:100%; min-height:0; }
 button:hover { background:#39404c; } button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
 ::selection { background:var(--accent);color:#101216; } input,textarea { accent-color:var(--accent);caret-color:var(--accent); }
 #status { min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; } #clock { font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0; }
-@media(max-width:650px) { #transport { flex-wrap:wrap;height:58px; } #track {height:92px;} #status {max-width:95%;font-size:11px;} }
+@media(max-width:650px) { #transport { flex-wrap:wrap; } #status {max-width:95%;font-size:11px;} }
 </style>
 <div id="stage">
   <div id="frame"><video id="v" muted playsinline preload="auto"></video><canvas id="decoded-frame" style="visibility:hidden;pointer-events:none" aria-hidden="true"></canvas><span id="coverage" style="position:absolute;top:8px;right:12px;background:#101216dd;padding:4px 8px"></span><canvas id="ink" aria-label="Annotation canvas"></canvas><textarea id="label" rows="1" aria-label="Annotation text"></textarea></div>
-  <div id="toolbar"></div>
+  <div id="tools-panel">
+    <div id="toolbar"></div>
+    <div id="history" role="group" aria-label="Annotation history">
+      <button id="undo" type="button" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl/⌘+Z)" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h9a4 4 0 0 1 0 8H9"/></svg></button>
+      <button id="redo" type="button" aria-label="Redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" title="Redo (Ctrl/⌘+Shift+Z)" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4 4 4-4 4m4-4H8a4 4 0 0 0 0 8h3"/></svg></button>
+    </div>
+  </div>
 </div>
 <div id="scrob">
   <div id="transport">
@@ -50,22 +65,32 @@ const DEFAULT_COLOUR = [255, 72, 72], DEFAULT_WIDTH = 0.0035, DEFAULT_TEXT_SIZE 
 const TOOLS = [['select', 'Move', 'Select and move'], ['rectangle', 'Box', 'Box'], ['ellipse', 'Oval', 'Ellipse'], ['brush', 'Pen', 'Soft brush'], ['arrow', 'Arrow', 'Arrow'], ['text', 'Text', 'Text'], ['erase', 'Erase', 'Erase']];
 let doc = MARKS || { version: 2, containers: [] };
 let cur = 0, positionNs = 0, playing = false, sel = -1, tool = 'rectangle', colour = DEFAULT_COLOUR, width = DEFAULT_WIDTH;
-let drag = null, moving = null, editing = null, undo = [], redo = [], handle = null, dirty = false;
+let drag = null, moving = null, editing = null, grab = null, dirty = false;
+const undo = [], redo = [];
 try { const s = JSON.parse(localStorage.getItem('tools') || '{}'); tool = s.tool || tool; colour = s.colour || colour; width = s.width || width; } catch (e) {}
 
 
 const covers = (c, f) => c.start_frame <= f && f <= c.end_frame;
 const hex = (c) => '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
-function snapshot() { undo.push(JSON.stringify(doc)); redo = []; }
+const bindPointer = parent.frametapeAnnotationPointers(document);
+const editingGesture = () => !!(drag || moving || grab?.range);
+function snapshot() { undo.push(JSON.stringify(doc)); redo.length = 0; }
 let reportedDirty=null;
-function reportDirty(){const value=dirty||!!editing||!!drag||!!moving;if(value!==reportedDirty){reportedDirty=value;parent.postMessage({type:'dirty',id:TAKE.id,value},'*')}}
+function reportDirty(){const value=dirty||!!editing||editingGesture();if(value!==reportedDirty){reportedDirty=value;parent.postMessage({type:'dirty',id:TAKE.id,value},'*')}}
 function changed() {
   dirty = true; reportDirty();
   $('status').textContent = 'Unsaved changes';
   clearTimeout(changed.timer); changed.timer = setTimeout(save, 600);
   draw();
 }
-function step(from, to) { if (!from.length) return; to.push(JSON.stringify(doc)); doc = JSON.parse(from.pop()); sel = Math.min(sel, doc.containers.length - 1); changed(); }
+function step(from, to) {
+  if (editingGesture()) return;
+  if (editing) commitText();
+  if (!from.length) return;
+  to.push(JSON.stringify(doc)); doc = JSON.parse(from.pop());
+  sel = Math.min(sel, doc.containers.length - 1);
+  changed();
+}
 
 // Layout: the frame letterboxed in the stage at the video's aspect, the toolbar at its top left.
 function layout() {
@@ -77,7 +102,6 @@ function layout() {
   const dpr = devicePixelRatio || 1;
   ink.width = Math.round(w * dpr); ink.height = Math.round(h * dpr);
   track.width = Math.round(track.clientWidth * dpr); track.height = Math.round(track.clientHeight * dpr);
-  $('toolbar').style.left = '6px'; $('toolbar').style.top = '8px';
   draw();
 }
 
@@ -86,7 +110,7 @@ function seek(f) {
   if (!N) return;
   player.seekSource(f);
 }
-function setPlaying(on) { if(on)player.play();else player.pause(); }
+function setPlaying(on) { if(on)player?.play();else player?.pause(); }
 player = N ? new parent.FrametapeVideoPlayer({
   video:v, frames:TAKE.timeline, preview:$('decoded-frame'), prefetch:new parent.FrametapeDecodedFrames({document}),
   open:(compatible,signal)=>HOST.video(TAKE.id,compatible,signal),
@@ -174,22 +198,32 @@ function paint(c, m, W, H, selected) {
 }
 function draft() {
   if (!drag) return null;
-  if (tool === 'brush') return { mark: 'stroke', points: drag.points, colour, width };
-  if (tool === 'arrow') return { mark: 'arrow', from: drag.start, to: drag.at, colour, width };
-  return { mark: tool, a: drag.start, b: drag.at, colour, width };
+  if (drag.tool === 'erase' || drag.tool === 'text') return null;
+  if (drag.tool === 'brush') return { mark: 'stroke', points: drag.points, colour, width };
+  if (drag.tool === 'arrow') return { mark: 'arrow', from: drag.start, to: drag.at, colour, width };
+  return { mark: drag.tool, a: drag.start, b: drag.at, colour, width };
 }
 
 function updateClock() {
   const text=N?`Frame ${cur} / ${N-1} · ${(positionNs/1e9).toFixed(3)} s`:'No recorded frames';
   if($('clock').textContent!==text)$('clock').textContent=text;
 }
-function draw() {
-  reportDirty();
+let inkPaint = 0;
+function drawInk() {
+  cancelAnimationFrame(inkPaint); inkPaint = 0;
   const c = ink.getContext('2d'), W = ink.width, H = ink.height;
   c.clearRect(0, 0, W, H);
-  doc.containers.forEach((k, i) => covers(k, cur) && k.marks.forEach((m) => paint(c, m, W, H, i === sel)));
+  doc.containers.forEach((k, i) => covers(grab?.i === i ? grab.range : k, cur) && k.marks.forEach((m, j) => {
+    paint(c, moving?.c === i && moving.m === j ? moving.mark : m, W, H, i === sel);
+  }));
   const d = draft(); if (d) paint(c, d, W, H, false);
+}
+function draw() {
+  reportDirty();
+  drawInk();
   updateClock();
+  $('undo').disabled = !undo.length || editingGesture();
+  $('redo').disabled = !redo.length || editingGesture();
   [...$('toolbar').querySelectorAll('button')].forEach((b) => { b.classList.toggle('on', b.dataset.t === tool); b.setAttribute('aria-pressed', String(b.dataset.t === tool)); });
   ink.style.cursor = tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair';
   drawTrack();
@@ -197,7 +231,6 @@ function draw() {
 
 // Scrobbler: a scrub track across the take and one lane per container, dragged by its ends or its bar.
 const SCRUB = 26, LANE = 18, HANDLE = 7, PAD = 10;
-let grab = null;
 function frameAt(x) { const w = track.clientWidth - 2 * PAD; return Math.round(((x - PAD) / w) * (N - 1)); }
 function xAt(f) { return PAD + (f / Math.max(1, N - 1)) * (track.clientWidth - 2 * PAD); }
 function laneRect(i) { return { y: SCRUB + 6 + i * (LANE + 4) - laneScroll, h: LANE }; }
@@ -212,71 +245,112 @@ function drawTrack() {
   for (let f = 0; f < N; f += tick) { c.fillRect(xAt(f), 6, 1, 6); c.fillText(f, xAt(f) + 2, SCRUB - 6); }
   doc.containers.forEach((k, i) => {
     const r = laneRect(i); if (r.y + r.h < SCRUB || r.y > track.clientHeight) return;
-    const x0 = xAt(k.start_frame) - 3, x1 = xAt(k.end_frame) + 3;
+    const { start_frame, end_frame } = grab?.i === i ? grab.range : k;
+    const x0 = xAt(start_frame) - 3, x1 = xAt(end_frame) + 3;
     c.fillStyle = i === sel ? '#ffb53d' : '#4a5260'; c.fillRect(x0, r.y, x1 - x0, r.h);
     c.fillStyle = i === sel ? '#000' : '#e4e7ec'; c.fillRect(x0, r.y, 2, r.h); c.fillRect(x1 - 2, r.y, 2, r.h);
-    c.fillStyle = '#e4e7ec'; c.fillText(`${k.start_frame}–${k.end_frame} · ${k.marks.length}`, x1 + 6, r.y + 12);
+    c.fillStyle = '#e4e7ec'; c.fillText(`${start_frame}–${end_frame} · ${k.marks.length}`, x1 + 6, r.y + 12);
   });
   c.fillStyle = '#fff'; c.fillRect(xAt(cur) - 1, 0, 2, track.clientHeight);
 }
-track.addEventListener('pointerdown', (e) => {
-  track.setPointerCapture(e.pointerId);
-  const x = e.offsetX, y = e.offsetY;
-  for (let i = 0; i < doc.containers.length; i++) {
-    const k = doc.containers[i], r = laneRect(i), x0 = xAt(k.start_frame) - 3, x1 = xAt(k.end_frame) + 3;
-    if (y < r.y || y > r.y + r.h || x < x0 - HANDLE || x > x1 + HANDLE) continue;
-    sel = i; snapshot();
-    // On a bar too short to tell its ends apart, the first move's direction picks the end.
-    const start = Math.abs(x - x0) <= HANDLE, end = Math.abs(x - x1) <= HANDLE;
-    grab = { i, mode: start && end ? 'either' : start ? 'start' : end ? 'end' : 'whole', from: frameAt(x), start: k.start_frame, end: k.end_frame };
-    draw(); return;
-  }
-  grab = { mode: 'seek' }; if (playing) setPlaying(false); seek(frameAt(x));
-});
-track.addEventListener('pointermove', (e) => {
-  if (!grab) return;
-  const f = Math.max(0, Math.min(N - 1, frameAt(e.offsetX)));
-  if (grab.mode === 'seek') return seek(f);
-  const k = doc.containers[grab.i];
-  if (grab.mode === 'either') { if (f === grab.from) return; grab.mode = f > grab.from ? 'end' : 'start'; }
-  if (grab.mode === 'start') { k.start_frame = Math.min(f, grab.end); }
-  else if (grab.mode === 'end') { k.end_frame = Math.max(f, grab.start); }
-  else { const d = Math.max(-grab.start, Math.min(N - 1 - grab.end, f - grab.from)); k.start_frame = grab.start + d; k.end_frame = grab.end + d; }
-  draw();
-});
-track.addEventListener('pointerup', () => {
-  if (grab && grab.mode !== 'seek') { const k = doc.containers[grab.i]; if (k.start_frame === grab.start && k.end_frame === grab.end) undo.pop(); else changed(); }
-  grab = null;
+bindPointer(track, {
+  start(e) {
+    if (!N) return;
+    const x = e.offsetX, y = e.offsetY;
+    for (let i = 0; i < doc.containers.length; i++) {
+      const k = doc.containers[i], r = laneRect(i), x0 = xAt(k.start_frame) - 3, x1 = xAt(k.end_frame) + 3;
+      if (y < r.y || y > r.y + r.h || x < x0 - HANDLE || x > x1 + HANDLE) continue;
+      sel = i;
+      // On a bar too short to tell its ends apart, the first move's direction picks the end.
+      const start = Math.abs(x - x0) <= HANDLE, end = Math.abs(x - x1) <= HANDLE;
+      const range = { start_frame: k.start_frame, end_frame: k.end_frame };
+      grab = { i, mode: start && end ? 'either' : start ? 'start' : end ? 'end' : 'whole', from: frameAt(x), range };
+      draw(); return;
+    }
+    grab = { mode: 'seek' };
+    if (playing) setPlaying(false);
+    seek(frameAt(x));
+  },
+  move(e) {
+    if (!grab) return;
+    const f = Math.max(0, Math.min(N - 1, frameAt(e.offsetX)));
+    if (grab.mode === 'seek') return seek(f);
+    const { start_frame: start, end_frame: end } = doc.containers[grab.i], { range } = grab;
+    if (grab.mode === 'either') { if (f === grab.from) return; grab.mode = f > grab.from ? 'end' : 'start'; }
+    if (grab.mode === 'start') range.start_frame = Math.min(f, end);
+    else if (grab.mode === 'end') range.end_frame = Math.max(f, start);
+    else {
+      const d = Math.max(-start, Math.min(N - 1 - end, f - grab.from));
+      range.start_frame = start + d; range.end_frame = end + d;
+    }
+    draw();
+  },
+  finish(e, canceled) {
+    const edit = grab;
+    grab = null;
+    if (!edit?.range) return;
+    const k = doc.containers[edit.i], range = edit.range;
+    if (!canceled && (k.start_frame !== range.start_frame || k.end_frame !== range.end_frame)) {
+      snapshot(); Object.assign(k, range); changed();
+    } else draw();
+  },
 });
 track.addEventListener('wheel', (e) => { laneScroll = Math.max(0, laneScroll + e.deltaY * 0.5); drawTrack(); e.preventDefault(); }, { passive: false });
 
 // Drawing on the frame.
-const uv = (e) => { const r = ink.getBoundingClientRect(); return [Math.max(0,Math.min(1,(e.clientX - r.left) / r.width)), Math.max(0,Math.min(1,(e.clientY - r.top) / r.height))]; };
-ink.addEventListener('pointerdown', (e) => {
-  if (editing) commitText();
-  if (playing) setPlaying(false);
-  const p = uv(e);
-  ink.setPointerCapture(e.pointerId);
-  if (tool === 'select') { const f = found(p); if (f) { snapshot(); sel = f[0]; moving = { c: f[0], m: f[1], last: p, moved: false }; draw(); } else { sel = -1; draw(); } }
-  else if (tool === 'erase') { const f = found(p); if (f) { snapshot(); doc.containers[f[0]].marks.splice(f[1], 1); changed(); } }
-  else if (tool === 'text') beginText(p, null);
-  else drag = { start: p, at: p, points: [p] };
-});
-ink.addEventListener('pointermove', (e) => {
-  const p = uv(e);
-  if (moving) { translate(doc.containers[moving.c].marks[moving.m], [p[0] - moving.last[0], p[1] - moving.last[1]]); moving.last = p; moving.moved = true; draw(); }
-  else if (drag) { drag.at = p; if (tool === 'brush') drag.points.push(p); draw(); }
-});
-ink.addEventListener('pointerup', () => {
-  if (moving) { if (moving.moved) changed(); else undo.pop(); moving = null; }
-  if (drag) {
-    const d = draft(); drag = null;
-    const big = d.mark === 'stroke' ? d.points.length > 1 : Math.hypot((d.b || d.to)[0] - (d.a || d.from)[0], (d.b || d.to)[1] - (d.a || d.from)[1]) > 0.004;
-    if (big) addMark(d); else draw();
-  }
-});
-ink.addEventListener('dblclick', (e) => {
-  if (tool !== 'select') return;
+const clamp = value => Math.max(0, Math.min(1, value));
+const uv = (e, r = ink.getBoundingClientRect()) => [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
+function moveInk(e) {
+  const r = ink.getBoundingClientRect(), p = uv(e, r);
+  if (moving) {
+    translate(moving.mark, [p[0] - moving.last[0], p[1] - moving.last[1]]);
+    moving.last = p;
+  } else if (drag?.tool === 'brush') {
+    const samples = e.getCoalescedEvents?.() || [];
+    for (const sample of samples.length ? samples : [e]) {
+      const point = uv(sample, r), last = drag.points.at(-1);
+      if (point[0] !== last[0] || point[1] !== last[1]) drag.points.push(point);
+    }
+  } else if (drag) drag.at = p;
+  inkPaint ||= requestAnimationFrame(drawInk);
+}
+bindPointer(ink, {
+  start(e) {
+    if (editing) commitText();
+    if (playing) setPlaying(false);
+    const p = uv(e);
+    if (tool === 'select') {
+      const f = found(p);
+      sel = f ? f[0] : -1;
+      if (f) moving = { c: f[0], m: f[1], start: p, last: p, mark: structuredClone(doc.containers[f[0]].marks[f[1]]) };
+    } else drag = { tool, start: p, at: p, points: [p] };
+    draw();
+  },
+  move: moveInk,
+  finish(e, canceled) {
+    if (!canceled) moveInk(e);
+    const action = drag?.tool, start = drag?.start, mark = draft(), move = moving;
+    drag = moving = null;
+    if (!canceled) {
+      if (move && (move.start[0] !== move.last[0] || move.start[1] !== move.last[1])) {
+        snapshot(); doc.containers[move.c].marks[move.m] = move.mark; changed(); return;
+      }
+      if (action === 'erase') {
+        const f = found(start);
+        if (f) { snapshot(); doc.containers[f[0]].marks.splice(f[1], 1); changed(); return; }
+      } else if (action === 'text') beginText(start, null);
+      else if (mark) {
+        const big = mark.mark === 'stroke'
+          ? mark.points.length > 1
+          : Math.hypot((mark.b || mark.to)[0] - start[0], (mark.b || mark.to)[1] - start[1]) > 0.004;
+        if (big) { addMark(mark); return; }
+      }
+    }
+    draw();
+  },
+}, { drawing: true });
+ink.addEventListener('click', (e) => {
+  if (tool !== 'select' || e.detail !== 2) return;
   const f = found(uv(e)); if (!f) return;
   const m = doc.containers[f[0]].marks[f[1]]; if (m.mark === 'text') beginText(m.at, f);
 });
@@ -287,20 +361,21 @@ function beginText(at, existing) {
   const r = ink.getBoundingClientRect(), s = Math.min(r.width, r.height) * DEFAULT_TEXT_SIZE;
   label.style.left = at[0] * r.width + 'px'; label.style.top = at[1] * r.height - s + 'px'; label.style.fontSize = s + 'px';
   label.style.display = 'block'; label.value = existing ? doc.containers[existing[0]].marks[existing[1]].text : '';
-  setTimeout(() => label.focus());
+  label.focus();
+  reportDirty();
 }
 function commitText() {
   const e = editing; editing = null; label.style.display = 'none';
   const text = label.value.trim();
   if (e.existing) {
     const [c, m] = e.existing, mark = doc.containers[c].marks[m];
-    if (text === mark.text) return;
-    snapshot(); if (text) mark.text = text; else doc.containers[c].marks.splice(m, 1); changed();
+    if (text !== mark.text) { snapshot(); if (text) mark.text = text; else doc.containers[c].marks.splice(m, 1); changed(); }
   } else if (text) addMark({ mark: 'text', at: e.at, text, size: DEFAULT_TEXT_SIZE, colour });
+  reportDirty();
 }
 label.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { commitText(); e.preventDefault(); }
-  else if (e.key === 'Escape') { editing = null; label.style.display = 'none'; }
+  else if (e.key === 'Escape') { editing = null; label.style.display = 'none'; reportDirty(); }
   e.stopPropagation();
 });
 label.addEventListener('blur', () => editing && commitText());
@@ -315,22 +390,28 @@ swatch.oninput = () => { colour = [1, 3, 5].map((i) => parseInt(swatch.value.sli
 const stroke = Object.assign(document.createElement('input'), { type: 'range', min: 0.001, max: 0.02, step: 0.0005, value: width, title: 'Stroke width' });
 stroke.oninput = () => { width = +stroke.value; keepTools(); };
 $('toolbar').append(swatch, stroke);
+$('undo').onclick = () => step(undo, redo);
+$('redo').onclick = () => step(redo, undo);
 function keepTools() { try { localStorage.setItem('tools', JSON.stringify({ tool, colour, width })); } catch (e) {} }
 
 // Save serialized revisions inside the single archive. Failed writes retain the authored document.
 async function save() {
   if (saving) return;
   saving = true;
+  let wrote = false;
   try {
     while (JSON.stringify(doc) !== savedDoc) {
       const text = JSON.stringify(doc);
       $('status').textContent = 'Saving recording…';
       const result = await HOST.save(TAKE.id, JSON.parse(text), revision);
-      revision = result.revision; savedDoc = text;
+      revision = result.revision; savedDoc = text; wrote = true;
     }
     dirty = false; $('status').textContent = HOST.saveMode==='draft'?'Draft saved in browser · export .ftape to share':'Saved in recording';
   } catch (e) { dirty = true; $('status').textContent = 'Save failed: ' + e.message; }
-  finally { saving = false; reportDirty(); }
+  finally {
+    saving = false; reportDirty();
+    if (wrote) parent.postMessage({type:'saved',id:TAKE.id},'*');
+  }
 }
 async function exportCopy(){
   const text=JSON.stringify(doc);
@@ -345,19 +426,25 @@ addEventListener('message',event=>{if(event.source===parent&&event.data?.type===
 $('first').onclick = () => seek(0); $('last').onclick = () => seek(N - 1);
 $('back').onclick = () => player?.step(-1); $('fwd').onclick = () => player?.step(1);
 $('play').onclick = () => setPlaying(!playing);
-addEventListener('keydown', (e) => {
-  if (editing || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  const k = e.key;
-  if (e.ctrlKey && (k === 'z' || k === 'Z')) { e.shiftKey ? step(redo, undo) : step(undo, redo); e.preventDefault(); }
-  else if (e.ctrlKey && k === 'y') { step(redo, undo); e.preventDefault(); }
-  else if (e.ctrlKey && k === 's') { HOST.saveMode==='draft'?exportCopy():save(); e.preventDefault(); }
-  else if (k === ' ') { setPlaying(!playing); e.preventDefault(); }
+function shortcut(e) {
+  if (!N || e.defaultPrevented || e.isComposing || editing || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const k = e.key, mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+  if (mod && k.toLowerCase() === 'z') { e.shiftKey ? step(redo, undo) : step(undo, redo); e.preventDefault(); }
+  else if (mod && k.toLowerCase() === 'y') { step(redo, undo); e.preventDefault(); }
+  else if (mod && k.toLowerCase() === 's') { HOST.saveMode==='draft'?exportCopy():save(); e.preventDefault(); }
+  else if (e.ctrlKey || e.metaKey || e.altKey || editingGesture()) return;
+  else if (k === ' ' && !e.target.closest?.('button:not(.take), a')) {
+    if (!e.repeat) setPlaying(!playing);
+    e.preventDefault();
+  }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { player?.step((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); e.preventDefault(); }
   else if (k === 'Home') seek(0); else if (k === 'End') seek(N - 1);
-  else if ((k === 'Delete' || k === 'Backspace') && sel >= 0) { snapshot(); doc.containers.splice(sel, 1); sel = -1; changed(); }
-});
-addEventListener('beforeunload', (e) => { if (dirty||editing||drag||moving) e.preventDefault(); });
-addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='discard'){dirty=false;editing=drag=moving=null}});
+  else if ((k === 'Delete' || k === 'Backspace') && sel >= 0) { snapshot(); doc.containers.splice(sel, 1); sel = -1; changed(); e.preventDefault(); }
+}
+window.frametapeShortcut = shortcut;
+addEventListener('keydown', shortcut);
+addEventListener('beforeunload', e => { if (dirty || editing || editingGesture()) e.preventDefault(); });
+addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='discard'){clearTimeout(changed.timer);dirty=false;editing=drag=moving=grab=null}});
 label.addEventListener('input',reportDirty);
 v.addEventListener('loadedmetadata', layout);
 addEventListener('resize', layout);
