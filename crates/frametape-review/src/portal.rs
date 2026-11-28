@@ -266,7 +266,12 @@ fn route(
             "<html lang=\"en\" data-portal=\"true\">",
             1,
         );
-        return reply(request, 200, "text/html", html);
+        return reply(
+            request,
+            200,
+            "text/html",
+            crate::server::apply_review_theme(&html),
+        );
     }
     handle(request, &route, state)
 }

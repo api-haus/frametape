@@ -21,6 +21,12 @@ use tiny_http::{Header, Method, Request, Response, ResponseBox, Server, StatusCo
 fn revision(path: &Path) -> io::Result<String> {
     export::cache_key(path)
 }
+pub(crate) fn apply_review_theme(html: &str) -> String {
+    html.replace(
+        "/* __REVIEW_THEME__ */",
+        include_str!("../../../app/review-theme.css"),
+    )
+}
 fn script_json(value: &Value) -> String {
     value
         .to_string()
@@ -361,7 +367,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
             request,
             200,
             "text/html",
-            include_str!("../../../app/catalog.html"),
+            apply_review_theme(include_str!("../../../app/catalog.html")),
         );
     }
     let asset = match route {
@@ -570,7 +576,7 @@ fn prepared(request: Request, library: &Library, parts: &[&str], path: PathBuf) 
                         );
                     }
                     let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"revision":key});
-                    let template = include_str!("../../../app/annotator.html");
+                    let template = apply_review_theme(include_str!("../../../app/annotator.html"));
                     let (before, rest) = template.split_once("__DATA__").unwrap();
                     let (middle, after) = rest.split_once("__MARKS__").unwrap();
                     let html = format!(

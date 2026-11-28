@@ -115,7 +115,7 @@ impl BrowserAuth {
                 "unavailable"
             },
         );
-        request.respond(Response::from_string(page)
+        request.respond(Response::from_string(crate::server::apply_review_theme(&page))
             .with_header(header("Content-Type", "text/html; charset=utf-8"))
             .with_header(header("Cache-Control", "no-store"))
             .with_header(header("X-Content-Type-Options", "nosniff"))

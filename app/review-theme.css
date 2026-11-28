@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --bg: #111116;
+  --panel: #19191f;
+  --canvas: #090a0d;
+  --chrome: linear-gradient(105deg, #292432, #1b1d23 38%, #202727 72%, #27222e);
+  --control: #27262f;
+  --hover: #34323f;
+  --line: #3b3945;
+  --edge: #81798d;
+  --fg: #f1eef4;
+  --dim: #bfb7c6;
+  --accent: #e3d5f7;
+  --on-accent: #21172d;
+  --selected: #392f47;
+  --selected-sheen: linear-gradient(105deg, #42354c, #332d40 55%, #2d3b40);
+  --selected-hover: #43364f;
+  --annotated: #b4dcca;
+  --range: #746780;
+}
+
+::selection { background: var(--accent); color: var(--on-accent); }
+::placeholder { color: var(--dim); opacity: 1; }
+input, textarea { accent-color: var(--accent); caret-color: var(--accent); }
+* { scrollbar-color: var(--edge) var(--panel); }
