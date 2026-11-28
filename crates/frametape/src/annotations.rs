@@ -42,6 +42,51 @@ fn default_text_size() -> f32 {
     DEFAULT_TEXT_SIZE
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(default)]
+pub struct StrokeStyle {
+    pub opacity: u8,
+    pub dashed: bool,
+}
+
+impl Default for StrokeStyle {
+    fn default() -> Self {
+        Self {
+            opacity: 100,
+            dashed: false,
+        }
+    }
+}
+
+impl StrokeStyle {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrowhead {
+    #[default]
+    None,
+    Open,
+    Triangle,
+}
+
+impl Arrowhead {
+    fn end_default() -> Self {
+        Self::Open
+    }
+
+    fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+
+    fn is_open(&self) -> bool {
+        *self == Self::Open
+    }
+}
+
 /// One mark drawn over the frame. A rectangle and an ellipse are the two corners of their box; an
 /// arrow runs one way; a stroke is the freehand polyline of a brush drag; text is words at a point.
 ///
@@ -58,6 +103,10 @@ pub enum Mark {
         colour: Colour,
         #[serde(default = "default_width")]
         width: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<Colour>,
+        #[serde(default, skip_serializing_if = "StrokeStyle::is_default")]
+        style: StrokeStyle,
     },
     Ellipse {
         a: Point,
@@ -66,6 +115,10 @@ pub enum Mark {
         colour: Colour,
         #[serde(default = "default_width")]
         width: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<Colour>,
+        #[serde(default, skip_serializing_if = "StrokeStyle::is_default")]
+        style: StrokeStyle,
     },
     Arrow {
         from: Point,
@@ -74,6 +127,15 @@ pub enum Mark {
         colour: Colour,
         #[serde(default = "default_width")]
         width: f32,
+        #[serde(default, skip_serializing_if = "Arrowhead::is_none")]
+        start_head: Arrowhead,
+        #[serde(
+            default = "Arrowhead::end_default",
+            skip_serializing_if = "Arrowhead::is_open"
+        )]
+        end_head: Arrowhead,
+        #[serde(default, skip_serializing_if = "StrokeStyle::is_default")]
+        style: StrokeStyle,
     },
     Stroke {
         points: Vec<Point>,
@@ -81,6 +143,8 @@ pub enum Mark {
         colour: Colour,
         #[serde(default = "default_width")]
         width: f32,
+        #[serde(default, skip_serializing_if = "StrokeStyle::is_default")]
+        style: StrokeStyle,
     },
     Text {
         at: Point,
@@ -102,6 +166,16 @@ impl Mark {
         match self {
             Mark::Transform { shape, .. } => shape,
             mark => mark,
+        }
+    }
+
+    pub fn stroke_style(&self) -> StrokeStyle {
+        match self.base() {
+            Mark::Rectangle { style, .. }
+            | Mark::Ellipse { style, .. }
+            | Mark::Arrow { style, .. }
+            | Mark::Stroke { style, .. } => *style,
+            _ => StrokeStyle::default(),
         }
     }
 
@@ -319,6 +393,9 @@ impl Annotations {
                 if !size.is_finite() || size <= 0.0 {
                     return Err("annotation stroke/text size must be finite and positive".into());
                 }
+                if mark.stroke_style().opacity > 100 {
+                    return Err("annotation opacity must be between 0 and 100".into());
+                }
             }
         }
         Ok(())
@@ -449,23 +526,31 @@ impl From<LegacyAnnotations> for Annotations {
                             b,
                             colour,
                             width: DEFAULT_WIDTH,
+                            fill: None,
+                            style: StrokeStyle::default(),
                         },
                         LegacyShape::Ellipse { a, b } => Mark::Ellipse {
                             a,
                             b,
                             colour,
                             width: DEFAULT_WIDTH,
+                            fill: None,
+                            style: StrokeStyle::default(),
                         },
                         LegacyShape::Arrow { from, to } => Mark::Arrow {
                             from,
                             to,
                             colour,
                             width: DEFAULT_WIDTH,
+                            start_head: Arrowhead::None,
+                            end_head: Arrowhead::Open,
+                            style: StrokeStyle::default(),
                         },
                         LegacyShape::Stroke { points } => Mark::Stroke {
                             points,
                             colour,
                             width: DEFAULT_WIDTH,
+                            style: StrokeStyle::default(),
                         },
                     })
                     .collect();

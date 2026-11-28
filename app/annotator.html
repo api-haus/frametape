@@ -47,11 +47,49 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 .brush-size-fields input[type=number] { width:6.5ch; min-width:0; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; padding:4px; }
 .brush-preview { position:absolute; transform:translate(-50%,-50%); width:var(--brush-diameter); height:var(--brush-diameter); outline:1px solid white; box-shadow:0 0 0 2px #000a; border-radius:50%; pointer-events:none; }
 #tools-panel { grid-area:tools; display:flex; flex-direction:column; gap:5px; min-width:0; min-height:0; overflow:hidden auto; background:var(--panel); border-inline-end:1px solid var(--line); padding:5px; scrollbar-width:thin; }
+#objects { grid-area:picture; justify-self:end; z-index:5; display:flex; flex-direction:column; width:min(232px,100%); min-height:0; background:var(--panel); border-inline-start:1px solid var(--line); }
+#objects[hidden], #object-properties[hidden] { display:none; }
+#object-list-panel { display:flex; flex-direction:column; flex:none; min-height:0; max-height:45%; border-bottom:1px solid var(--line); }
+.object-heading { display:flex; align-items:center; justify-content:space-between; min-height:28px; padding:2px 10px; }
+.object-heading h2, #object-inspector h2 { margin:0; font-size:12px; font-weight:650; }
+#objects-close.icon-button { min-height:24px; min-width:24px; padding:0; }
+#objects-close span { display:none; }
+#object-list { min-height:0; overflow:auto; margin:0; padding:0 4px 4px; list-style:none; scrollbar-width:thin; }
+#object-list button { flex-direction:row; justify-content:flex-start; width:100%; min-height:24px; gap:8px; padding:1px 6px; border-color:transparent; background:transparent; text-align:start; }
+#object-list button:hover { background:var(--hover); }
+#object-list button[aria-pressed=true] { background:var(--selected); color:var(--fg); border-color:#657c84; }
+#object-list button::after { content:''; flex:none; width:10px; height:10px; margin-inline-start:auto; border-radius:2px; border:1px solid #fff4; background:var(--object-ink); }
+#object-list button span { font-size:12px; overflow:hidden; text-overflow:ellipsis; }
+#object-inspector { min-height:0; overflow:auto; padding:6px 10px; scrollbar-width:thin; }
+#object-properties { display:grid; gap:3px; margin-top:5px; }
+.object-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,102px); align-items:center; gap:6px; min-height:24px; font-size:12px; }
+.object-field :is(input, select, textarea), .object-colour input[type=color] { min-width:0; min-height:24px; padding:1px 5px; border:1px solid var(--line); border-radius:3px; background:var(--bg); color:var(--fg); font:inherit; }
+.object-field select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.object-colour { display:grid; grid-template-columns:minmax(0,1fr) 29px; gap:4px; }
+.object-colour .object-field { grid-template-columns:minmax(0,1fr) 69px; }
+.object-colour input[type=color] { width:100%; padding:2px; cursor:pointer; }
+.object-colour input:disabled { opacity:.5; cursor:default; }
+.object-field input[type=checkbox] { justify-self:end; min-height:auto; width:18px; height:18px; margin:0; }
+.object-field textarea { resize:vertical; user-select:text; -webkit-user-select:text; }
+.object-empty { margin:0; padding:5px 10px 8px; color:var(--dim); font-size:12px; }
+#object-inspector .object-empty { padding-inline:0; padding-top:8px; }
+.object-delete { justify-self:start; min-height:24px; padding-inline:7px; margin-top:3px; font-size:12px; }
+@media(min-width:900px) {
+  #stage[data-objects-open] { grid-template:"values values objects" auto "tools picture objects" minmax(0,1fr) / 66px minmax(0,1fr) 232px; }
+  #objects { grid-area:objects; width:100%; }
+}
+@media(any-pointer:coarse) {
+  #object-list button, .object-field :is(input,select,textarea), .object-colour input[type=color], .object-delete { min-height:32px; }
+  .object-field input[type=checkbox] { min-height:22px; width:22px; }
+  .object-field :is(input,select,textarea) { font-size:16px; }
+  .object-colour .object-field { grid-template-columns:minmax(0,1fr) 82px; }
+  #objects-close.icon-button { min-height:32px; min-width:32px; }
+}
 #toolbar { display:flex; flex-direction:column; gap:2px; }
 #toolbar, #history { flex:none; }
 #toolbar button, #history button { border-color:transparent; background:transparent; }
 #toolbar button:not(:disabled):hover, #history button:not(:disabled):hover { background:var(--hover); }
-#toolbar button.on { background:var(--selected); border-color:#657c84; color:var(--accent); }
+#toolbar button.on, #objects-toggle[aria-expanded=true] { background:var(--selected); border-color:#657c84; color:var(--accent); }
 #toolbar input[type=color] { align-self:center; width:36px; height:25px; padding:1px; border:0; background:none; cursor:pointer; }
 #history { display:grid; grid-template-columns:1fr 1fr; gap:2px; border-top:1px solid var(--line); padding-top:4px; }
 #history button.icon-button { padding-inline:0; }
@@ -128,6 +166,21 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
     <div id="frame"><video id="v" muted playsinline preload="auto"></video><canvas id="decoded-frame" style="visibility:hidden;pointer-events:none" aria-hidden="true"></canvas><span id="coverage"></span><canvas id="ink" aria-label="Annotation canvas"></canvas></div>
     <div id="label-editor" hidden><textarea id="label" rows="1" aria-label="Annotation text" placeholder="Handwrite or type"></textarea><button id="label-done" type="button">Done</button></div>
   </div>
+  <aside id="objects" aria-label="Elements and properties" hidden>
+    <section id="object-list-panel" aria-labelledby="objects-heading">
+      <header class="object-heading">
+        <h2 id="objects-heading">Frame elements</h2>
+        <button type="button" id="objects-close" aria-label="Hide elements">Hide elements</button>
+      </header>
+      <ul id="object-list" aria-label="Elements on this frame"></ul>
+      <p class="object-empty" id="object-list-empty">No elements on this frame.</p>
+    </section>
+    <section id="object-inspector" aria-labelledby="properties-heading">
+      <h2 id="properties-heading">Properties</h2>
+      <p class="object-empty" id="properties-empty">Select an element to edit it.</p>
+      <div id="object-properties" hidden></div>
+    </section>
+  </aside>
 </div>
 <div id="timeline-rail"></div>
 <section id="scrob" aria-label="Timeline">
@@ -150,23 +203,25 @@ const $ = (id) => document.getElementById(id);
 const v = $('v'), ink = $('ink'), track = $('track'), label = $('label');
 const N = TAKE.frames, TOLERANCE = 0.015;
 const HOST = parent.frametapeHost;
-const { iconButton, mountTransform, mountBrushSize, baseMark, markPoints, pixelMatrix, localPoint, worldPoint } = parent.frametapeEditorTools;
+const { iconButton, mountTransform, mountBrushSize, mountOutliner, mountMarkProperties, baseMark,
+  markPoints, pixelMatrix, localPoint, worldPoint, arrowheads, colourHex:hex, colourRgb } = parent.frametapeEditorTools;
 let revision = TAKE.revision, saving = false, savedDoc = JSON.stringify(MARKS);
 const DEFAULT_COLOUR = [255, 72, 72], DEFAULT_WIDTH = 0.0035, DEFAULT_TEXT_SIZE = 0.035;
 const TOOLS = [['transform','transform','Transform'], ['rectangle','rectangle','Box'], ['ellipse','ellipse','Oval'], ['brush','pen','Pen'], ['arrow','arrow','Arrow'], ['text','text','Text'], ['erase','erase','Erase']];
 let doc = MARKS || { version: 2, containers: [] };
-let cur = 0, positionNs = 0, playing = false, sel = -1, tool = 'rectangle', colour = DEFAULT_COLOUR, width = DEFAULT_WIDTH;
+let cur = 0, positionNs = 0, playing = false, sel = -1, selection = null, laneSelected = false;
+let tool = 'rectangle', colour = DEFAULT_COLOUR, width = DEFAULT_WIDTH;
 let drag = null, editing = null, grab = null, dirty = false;
 const undo = [], redo = [];
 try { const s = JSON.parse(localStorage.getItem('tools') || '{}'); tool = s.tool === 'select' ? 'transform' : s.tool || tool; colour = s.colour || colour; width = s.width || width; } catch (e) {}
 
 
 const covers = (c, f) => c.start_frame <= f && f <= c.end_frame;
-const hex = (c) => '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
 const bindPointer = parent.frametapeAnnotationPointers(document);
 const editingGesture = () => !!(drag || grab?.range || transform.dragging);
 const mediaSize = () => [v.videoWidth || Math.max(ink.clientWidth,1), v.videoHeight || Math.max(ink.clientHeight,1)];
-function snapshot() { undo.push(JSON.stringify(doc)); redo.length = 0; }
+const historyState = () => ({document:JSON.stringify(doc), sel, selection, laneSelected});
+function snapshot() { undo.push(historyState()); redo.length = 0; }
 let reportedDirty=null;
 function reportDirty(){const value=dirty||!!editing||editingGesture();if(value!==reportedDirty){reportedDirty=value;parent.postMessage({type:'dirty',id:TAKE.id,value},'*')}}
 function changed() {
@@ -179,8 +234,12 @@ function step(from, to) {
   if (editingGesture()) return;
   if (editing) commitText();
   if (!from.length) return;
-  to.push(JSON.stringify(doc)); doc = JSON.parse(from.pop());
-  sel = Math.min(sel, doc.containers.length - 1);
+  to.push(historyState());
+  const state = from.pop();
+  doc = JSON.parse(state.document);
+  sel = state.sel;
+  laneSelected = state.laneSelected;
+  selection = state.selection && readMark(state.selection) ? state.selection : null;
   changed();
 }
 
@@ -214,6 +273,7 @@ player = N ? new parent.FrametapeVideoPlayer({
   open:(compatible,signal)=>HOST.video(TAKE.id,compatible,signal),
   onPosition:({index,missing,picture,uncovered,sourceTimeNs})=>{
     const changed=index!==cur||publishedFrame!==index;cur=index;positionNs=sourceTimeNs;
+    if (selection && !readMark(selection)) selection = null;
     updateClock();
     v.style.visibility=uncovered?'hidden':'visible';
     $('coverage').textContent=uncovered?'No captured picture at this position':missing?'No captured picture at this position · holding recorded picture '+picture:'';
@@ -258,42 +318,75 @@ function found(p) {
   }
   return null;
 }
+function readMark([c, m]) {
+  const container = doc.containers[c];
+  return container && covers(grab?.i === c ? grab.range : container, cur) ? container.marks[m] : null;
+}
+function pickMark(key) {
+  selection = key;
+  sel = key?.[0] ?? -1;
+  laneSelected = false;
+}
+function commitMark([c, m], mark) {
+  snapshot();
+  doc.containers[c].marks[m] = mark;
+  changed();
+}
+function eraseMark([c, m]) {
+  snapshot();
+  doc.containers[c].marks.splice(m, 1);
+  if (selection?.[0] === c) {
+    if (selection[1] === m) selection = null;
+    else if (selection[1] > m) selection = [c, selection[1] - 1];
+  }
+  changed();
+}
 function addMark(mark) {
   snapshot();
   let c = sel >= 0 && doc.containers[sel] && covers(doc.containers[sel], cur) ? sel : -1;
   if (c < 0) { doc.containers.push({ start_frame: cur, end_frame: cur, marks: [] }); c = doc.containers.length - 1; }
   doc.containers[c].marks.push(mark);
-  sel = c;
+  pickMark([c, doc.containers[c].marks.length - 1]);
   changed();
 }
 
 function paint(c, m, W, H, selected) {
-  const matrix = m.matrix;
-  if (matrix) { c.save(); c.transform(...pixelMatrix(matrix,W,H)); }
+  c.save();
+  if (m.matrix) c.transform(...pixelMatrix(m.matrix,W,H));
   m = baseMark(m);
   const s = Math.min(W, H), X = (p) => p[0] * W, Y = (p) => p[1] * H;
-  const shape = () => {
-    c.beginPath();
-    if (m.mark === 'rectangle') c.rect(X(m.a), Y(m.a), X(m.b) - X(m.a), Y(m.b) - Y(m.a));
-    else if (m.mark === 'ellipse') c.ellipse((X(m.a) + X(m.b)) / 2, (Y(m.a) + Y(m.b)) / 2, Math.abs(X(m.b) - X(m.a)) / 2, Math.abs(Y(m.b) - Y(m.a)) / 2, 0, 0, 2 * Math.PI);
-    else { const q = markPoints(m); q.forEach((p, i) => (i ? c.lineTo(X(p), Y(p)) : c.moveTo(X(p), Y(p)))); }
-    if (m.mark === 'arrow') { const [a, b] = [m.from, m.to], ang = Math.atan2(Y(b) - Y(a), X(b) - X(a)), l = 0.03 * s;
-      for (const k of [-0.5, 0.5]) { c.moveTo(X(b), Y(b)); c.lineTo(X(b) - l * Math.cos(ang + k), Y(b) - l * Math.sin(ang + k)); } }
-    c.stroke();
-  };
-  c.lineCap = c.lineJoin = 'round';
+  const ink = hex(m.colour || DEFAULT_COLOUR);
   if (m.mark === 'text') {
     const size = (m.size || DEFAULT_TEXT_SIZE) * s;
     c.font = `600 ${size}px system-ui, sans-serif`; c.textBaseline = 'middle';
     c.fillStyle = selected ? '#000d' : '#0009'; c.fillText(m.text, X(m.at) + 1.5, Y(m.at) + 1.5);
-    c.fillStyle = hex(m.colour || DEFAULT_COLOUR); c.fillText(m.text, X(m.at), Y(m.at));
-    if (matrix) c.restore();
+    c.fillStyle = ink; c.fillText(m.text, X(m.at), Y(m.at));
+    c.restore();
     return;
   }
+  c.beginPath();
+  if (m.mark === 'rectangle') c.rect(Math.min(X(m.a),X(m.b)), Math.min(Y(m.a),Y(m.b)), Math.abs(X(m.b)-X(m.a)), Math.abs(Y(m.b)-Y(m.a)));
+  else if (m.mark === 'ellipse') c.ellipse((X(m.a) + X(m.b)) / 2, (Y(m.a) + Y(m.b)) / 2, Math.abs(X(m.b) - X(m.a)) / 2, Math.abs(Y(m.b) - Y(m.a)) / 2, 0, 0, 2 * Math.PI);
+  else markPoints(m).forEach((p, i) => (i ? c.lineTo(X(p), Y(p)) : c.moveTo(X(p), Y(p))));
+  c.lineCap = c.lineJoin = 'round';
   const w = Math.max(1, (m.width || DEFAULT_WIDTH) * s);
-  if (selected) { c.strokeStyle = '#0009'; c.lineWidth = w + 4; shape(); }
-  c.strokeStyle = hex(m.colour || DEFAULT_COLOUR); c.lineWidth = w; shape();
-  if (matrix) c.restore();
+  if (selected) { c.strokeStyle = '#0009'; c.lineWidth = w + 4; c.stroke(); }
+  c.globalAlpha = (m.style?.opacity ?? 100) / 100;
+  if (m.fill) { c.fillStyle = hex(m.fill); c.fill(); }
+  c.strokeStyle = c.fillStyle = ink;
+  c.lineWidth = w;
+  if (m.style?.dashed) c.setLineDash([3*w, 2*w]);
+  c.stroke();
+  if (m.mark === 'arrow') {
+    c.setLineDash([]);
+    for (const {kind, points:[a,b,d]} of arrowheads(m,W,H)) {
+      c.beginPath();
+      c.moveTo(...a); c.lineTo(...b); c.lineTo(...d);
+      if (kind === 'triangle') { c.closePath(); c.fill(); }
+      c.stroke();
+    }
+  }
+  c.restore();
 }
 function draft() {
   if (!drag) return null;
@@ -313,7 +406,7 @@ function drawInk() {
   const c = ink.getContext('2d'), W = ink.width, H = ink.height;
   c.clearRect(0, 0, W, H);
   doc.containers.forEach((k, i) => covers(grab?.i === i ? grab.range : k, cur) && k.marks.forEach((m, j) => {
-    paint(c, transform.preview(i,j) || m, W, H, i === sel && tool !== 'transform');
+    paint(c, transform.preview(i,j) || m, W, H, selection?.[0] === i && selection[1] === j && tool !== 'transform');
   }));
   const d = draft(); if (d) paint(c, d, W, H, false);
   transform.paint(W,H);
@@ -322,6 +415,7 @@ function drawInk() {
 function draw() {
   reportDirty();
   drawInk();
+  drawObjects();
   updateClock();
   $('undo').disabled = !undo.length || editingGesture();
   $('redo').disabled = !redo.length || editingGesture();
@@ -362,7 +456,8 @@ bindPointer(track, {
       const k = doc.containers[i], r = laneRect(i), x0 = xAt(k.start_frame) - 3, x1 = xAt(k.end_frame) + 3;
       if (y < r.y || y > r.y + r.h || x < x0 - HANDLE || x > x1 + HANDLE) continue;
       sel = i;
-      transform.clear();
+      selection = null;
+      laneSelected = true;
       // On a bar too short to tell its ends apart, the first move's direction picks the end.
       const start = Math.abs(x - x0) <= HANDLE, end = Math.abs(x - x1) <= HANDLE;
       const range = { start_frame: k.start_frame, end_frame: k.end_frame };
@@ -404,13 +499,7 @@ const clamp = value => Math.max(0, Math.min(1, value));
 const uv = (e, r = ink.getBoundingClientRect()) => [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
 const transform = mountTransform({
   ink, panel:$('transform-values'), iconButton, bindPointer, mediaSize, find:found,
-  read:([c,m]) => {
-    const container=doc.containers[c];
-    return container && covers(container,cur) ? container.marks[m] : null;
-  },
-  pick:selection => { sel=selection?.[0] ?? -1; },
-  commit:([c,m],mark) => { snapshot(); doc.containers[c].marks[m]=mark; changed(); },
-  erase:([c,m]) => { snapshot(); doc.containers[c].marks.splice(m,1); changed(); },
+  selection:()=>selection, read:readMark, pick:pickMark, commit:commitMark,
   pause:()=>{ if (playing) setPlaying(false); },
   redraw:draw, previewFrame:()=>{ inkPaint ||= requestAnimationFrame(drawInk); },
 });
@@ -447,7 +536,7 @@ bindPointer(ink, {
     if (!canceled) {
       if (action === 'erase') {
         const f = found(start);
-        if (f) { snapshot(); doc.containers[f[0]].marks.splice(f[1], 1); changed(); return; }
+        if (f) { eraseMark(f); return; }
       } else if (action === 'text') beginText(start, null);
       else if (mark) {
         const big = mark.mark === 'stroke'
@@ -493,8 +582,11 @@ function commitText() {
   labelEditor.hidden = true;
   const text = label.value.trim();
   if (e.existing) {
-    const [c, m] = e.existing, mark = baseMark(doc.containers[c].marks[m]);
-    if (text !== mark.text) { snapshot(); if (text) mark.text = text; else doc.containers[c].marks.splice(m, 1); changed(); }
+    const [c, m] = e.existing, mark = doc.containers[c].marks[m];
+    if (text !== baseMark(mark).text) {
+      if (text) updateProperties(mark, {text}, e.existing);
+      else eraseMark(e.existing);
+    }
   } else if (text) addMark({ mark: 'text', at: e.at, text, size: DEFAULT_TEXT_SIZE, colour });
   reportDirty();
 }
@@ -517,16 +609,13 @@ for (const [t, icon, name] of TOOLS) {
     event.preventDefault();
     if (editingGesture()) return;
     if (tool==='brush'&&t==='brush') { brushSize.toggle(button); return; }
-    tool=t;
-    transform.setActive(t==='transform');
-    brushSize.sync();
-    keepTools(); draw();
+    chooseTool(t);
   };
   $('toolbar').append(button);
 }
 const swatch = Object.assign(document.createElement('input'), { type: 'color', value: hex(colour), title: 'Ink colour' });
 swatch.setAttribute('aria-label','Ink colour');
-swatch.oninput = () => { colour = [1, 3, 5].map((i) => parseInt(swatch.value.slice(i, i + 2), 16)); keepTools(); };
+swatch.oninput = () => { colour = colourRgb(swatch.value); keepTools(); };
 const widthButton=document.createElement('button');
 $('toolbar').append(swatch,widthButton);
 const brushSize=mountBrushSize({
@@ -541,6 +630,71 @@ for (const [id,icon] of Object.entries(transportIcons)) {
 $('undo').onclick = () => step(undo, redo);
 $('redo').onclick = () => step(redo, undo);
 function keepTools() { try { localStorage.setItem('tools', JSON.stringify({ tool, colour, width })); } catch (e) {} }
+function chooseTool(next) {
+  tool=next;
+  transform.setActive(tool==='transform');
+  brushSize.sync();
+  keepTools();
+  draw();
+}
+
+// The outliner and properties view share the canvas selection and edit transactions.
+const objects=$('objects'), objectsToggle=document.createElement('button'), objectsClose=$('objects-close');
+objectsToggle.id='objects-toggle';
+objectsToggle.type='button';
+objectsToggle.setAttribute('aria-controls', objects.id);
+iconButton(objectsToggle,'layers','Elements');
+iconButton(objectsClose,'close','Hide elements');
+$('toolbar').append(objectsToggle);
+const docked=matchMedia('(min-width:900px)');
+function showObjects(open) {
+  objects.hidden=!open;
+  $('stage').toggleAttribute('data-objects-open',open);
+  objectsToggle.setAttribute('aria-expanded',String(open));
+  drawObjects();
+}
+objectsToggle.onclick=()=>showObjects(objects.hidden);
+objectsClose.onclick=()=>{ showObjects(false); objectsToggle.focus(); };
+docked.addEventListener('change',event=>showObjects(event.matches));
+const outliner=mountOutliner({
+  list:$('object-list'),empty:$('object-list-empty'),iconButton,defaultColour:DEFAULT_COLOUR,
+  pick:key=>{
+    const target=key.split(':').map(Number);
+    if (editingGesture() || !readMark(target)) return;
+    if (playing) setPlaying(false);
+    pickMark(target);
+    chooseTool('transform');
+  },
+});
+function updateProperties(mark, patch, key=selection) {
+  if (!key || editingGesture() || doc.containers[key[0]]?.marks[key[1]]!==mark) return;
+  const shape=baseMark(mark), next={...shape,...patch};
+  if (JSON.stringify(next)===JSON.stringify(shape)) return;
+  if (playing) setPlaying(false);
+  commitMark(key,mark===shape ? next : {...mark,shape:next});
+}
+const properties=mountMarkProperties({
+  panel:$('object-properties'),empty:$('properties-empty'),mediaSize,
+  defaults:{colour:DEFAULT_COLOUR,width:DEFAULT_WIDTH,size:DEFAULT_TEXT_SIZE},
+  write:updateProperties, remove:mark=>{
+    if (selection && !editingGesture() && readMark(selection)===mark) {
+      if (playing) setPlaying(false);
+      eraseMark(selection);
+    }
+  },
+});
+function drawObjects() {
+  if (objects.hidden) return;
+  const entries=[];
+  for (let c=doc.containers.length-1;c>=0;c--) {
+    const container=doc.containers[c];
+    if (!covers(grab?.i===c ? grab.range : container,cur)) continue;
+    for (let m=container.marks.length-1;m>=0;m--) entries.push({key:c+':'+m,mark:container.marks[m]});
+  }
+  outliner.render(entries,selection?.join(':'));
+  properties.render(selection ? readMark(selection) : null);
+}
+showObjects(docked.matches);
 transform.setActive(tool==='transform');
 
 // Save serialized revisions inside the single archive. Failed writes retain the authored document.
@@ -589,8 +743,9 @@ function shortcut(e) {
   }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { player?.step((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); e.preventDefault(); }
   else if (k === 'Home') seek(0); else if (k === 'End') seek(N - 1);
-  else if ((k === 'Delete' || k === 'Backspace') && sel >= 0) {
-    if (!transform.remove()) { snapshot(); doc.containers.splice(sel, 1); sel = -1; changed(); }
+  else if ((k === 'Delete' || k === 'Backspace') && (selection || laneSelected)) {
+    if (selection && readMark(selection)) eraseMark(selection);
+    else { snapshot(); doc.containers.splice(sel, 1); pickMark(null); changed(); }
     e.preventDefault();
   }
 }

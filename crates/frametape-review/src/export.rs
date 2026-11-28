@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
-use frametape::{Mark, TapeReader};
+use frametape::{Arrowhead, Mark, TapeReader};
 use serde_json::json;
 use std::collections::{BTreeSet, hash_map::DefaultHasher};
 use std::fs;
@@ -129,28 +129,43 @@ fn burn(
         let mark = mark.base();
         let [r, g, b] = mark.colour();
         let ink = format!("rgb({r},{g},{b})");
-        let stroke = f64::from(mark.width()) * short;
+        let stroke = (f64::from(mark.width()) * short).max(1.0);
+        let appearance = mark.stroke_style();
+        let opacity = f64::from(appearance.opacity) / 100.0;
         let style = format!(
-            "fill=\"none\" stroke=\"{ink}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-            stroke.max(1.0)
+            "stroke=\"{ink}\" stroke-width=\"{stroke}\" stroke-opacity=\"{opacity}\" fill-opacity=\"{opacity}\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
         );
+        let dash = if appearance.dashed {
+            format!("stroke-dasharray=\"{} {}\"", stroke * 3.0, stroke * 2.0)
+        } else {
+            String::new()
+        };
+        let fill = |colour: Option<frametape::Colour>| {
+            colour.map_or_else(|| "none".into(), |[r, g, b]| format!("rgb({r},{g},{b})"))
+        };
         match mark {
-            Mark::Rectangle { a, b, .. } => {
+            Mark::Rectangle {
+                a, b, fill: colour, ..
+            } => {
                 svg += &format!(
-                    "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" {style}/>",
+                    "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\" {style} {dash}/>",
                     f64::from(a[0].min(b[0])) * w,
                     f64::from(a[1].min(b[1])) * h,
                     f64::from((b[0] - a[0]).abs()) * w,
-                    f64::from((b[1] - a[1]).abs()) * h
+                    f64::from((b[1] - a[1]).abs()) * h,
+                    fill(*colour),
                 )
             }
-            Mark::Ellipse { a, b, .. } => {
+            Mark::Ellipse {
+                a, b, fill: colour, ..
+            } => {
                 svg += &format!(
-                    "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" {style}/>",
+                    "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\" {style} {dash}/>",
                     f64::from((a[0] + b[0]) / 2.0) * w,
                     f64::from((a[1] + b[1]) / 2.0) * h,
                     f64::from((b[0] - a[0]).abs()) * w / 2.0,
-                    f64::from((b[1] - a[1]).abs()) * h / 2.0
+                    f64::from((b[1] - a[1]).abs()) * h / 2.0,
+                    fill(*colour),
                 )
             }
             Mark::Stroke { points, .. } => {
@@ -159,9 +174,15 @@ fn burn(
                     .map(|p| format!("{},{}", f64::from(p[0]) * w, f64::from(p[1]) * h))
                     .collect::<Vec<_>>()
                     .join(" ");
-                svg += &format!("<polyline points=\"{points}\" {style}/>");
+                svg += &format!("<polyline points=\"{points}\" fill=\"none\" {style} {dash}/>");
             }
-            Mark::Arrow { from, to, .. } => {
+            Mark::Arrow {
+                from,
+                to,
+                start_head,
+                end_head,
+                ..
+            } => {
                 let (ax, ay, bx, by) = (
                     f64::from(from[0]) * w,
                     f64::from(from[1]) * h,
@@ -170,13 +191,27 @@ fn burn(
                 );
                 let angle = (by - ay).atan2(bx - ax);
                 let length = short * 0.03;
-                svg += &format!(
-                    "<path d=\"M{ax},{ay} L{bx},{by} M{},{} L{bx},{by} L{},{}\" {style}/>",
-                    bx - length * (angle - 0.5).cos(),
-                    by - length * (angle - 0.5).sin(),
-                    bx - length * (angle + 0.5).cos(),
-                    by - length * (angle + 0.5).sin()
-                );
+                svg += &format!("<path d=\"M{ax},{ay} L{bx},{by}\" fill=\"none\" {style} {dash}/>");
+                for (head, x, y, angle) in [
+                    (*start_head, ax, ay, angle + std::f64::consts::PI),
+                    (*end_head, bx, by, angle),
+                ] {
+                    if head == Arrowhead::None {
+                        continue;
+                    }
+                    let (close, fill) = if head == Arrowhead::Triangle {
+                        (" Z", ink.as_str())
+                    } else {
+                        ("", "none")
+                    };
+                    svg += &format!(
+                        "<path d=\"M{},{} L{x},{y} L{},{}{close}\" fill=\"{fill}\" {style}/>",
+                        x - length * (angle - 0.5).cos(),
+                        y - length * (angle - 0.5).sin(),
+                        x - length * (angle + 0.5).cos(),
+                        y - length * (angle + 0.5).sin(),
+                    );
+                }
             }
             Mark::Text { at, text, size, .. } => {
                 svg += &format!(

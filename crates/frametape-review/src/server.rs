@@ -372,6 +372,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
         "split-pane.js" => Some(include_str!("../../../app/split-pane.js")),
         "review-icons.js" => Some(include_str!("../../../app/review-icons.js")),
         "review-transform.js" => Some(include_str!("../../../app/review-transform.js")),
+        "review-objects.js" => Some(include_str!("../../../app/review-objects.js")),
         "review-brush-size.js" => Some(include_str!("../../../app/review-brush-size.js")),
         "host.js" => Some(include_str!("../../../app/host.js")),
         "player.js" => Some(include_str!("../../../app/player.js")),

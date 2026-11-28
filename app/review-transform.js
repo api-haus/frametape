@@ -19,6 +19,18 @@ export function pixelMatrix([a,b,c,d,e,f], w, h) {
   return [a,b*h/w,c*w/h,d,e*w,f*h];
 }
 
+export function arrowheads(mark, w, h) {
+  const {from, to, start_head = 'none', end_head = 'open'} = mark;
+  const a = [from[0]*w, from[1]*h], b = [to[0]*w, to[1]*h];
+  const direction = angle(b,a), length = .03*Math.min(w,h);
+  return [[start_head,a,direction+Math.PI], [end_head,b,direction]]
+    .filter(([kind]) => kind !== 'none')
+    .map(([kind, tip, angle]) => {
+      const wing = offset => [tip[0]-length*Math.cos(angle+offset), tip[1]-length*Math.sin(angle+offset)];
+      return {kind, points:[wing(-.5),tip,wing(.5)]};
+    });
+}
+
 function bounds(mark, w, h, ctx) {
   const short = Math.min(w,h), points = markPoints(mark);
   if (mark.mark === 'text') {
@@ -35,9 +47,7 @@ function bounds(mark, w, h, ctx) {
   }
   if (!points.length) return null;
   if (mark.mark === 'arrow') {
-    const [a,z] = points.map(([x,y])=>[x*w,y*h]), direction = angle(z,a);
-    for (const offset of [-.5,.5]) {
-      const x=z[0]-short*.03*Math.cos(direction+offset), y=z[1]-short*.03*Math.sin(direction+offset);
+    for (const head of arrowheads(mark,w,h)) for (const [x,y] of head.points) {
       l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); b=Math.max(b,y);
     }
   }
@@ -94,10 +104,10 @@ const groups = [
   ['Rotation',[['angle','Angle','Rotation in degrees']]],
 ];
 
-export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,find,pick,commit,erase,pause,redraw,previewFrame}) {
+export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,selection,read,find,pick,commit,pause,redraw,previewFrame}) {
   const doc=ink.ownerDocument, ctx=ink.getContext('2d');
   const fields={};
-  let selection=null, gesture=null, enabled=false, lock=true;
+  let gesture=null, enabled=false, lock=true;
   try { lock=doc.defaultView.localStorage.getItem('review-transform-uniform')!=='false'; } catch {}
   const ratio=doc.createElement('button');
   ratio.type='button';
@@ -107,7 +117,7 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,
   hint.id='transform-hint';
   hint.textContent='Drag labels to adjust';
   empty.className='transform-empty';
-  empty.textContent='Select a mark on the frame to transform it';
+  empty.textContent='Select an element to transform it';
   for (const [name,specs] of groups) {
     const group=doc.createElement('div');
     group.className='transform-group';
@@ -132,11 +142,12 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,
   updateRatio();
 
   function selected() {
-    if (!enabled||!selection) return null;
-    const mark=read(selection);
+    const key=selection();
+    if (!enabled||!key) return null;
+    const mark=read(key);
     if (!mark) return null;
     const [w,h]=mediaSize(),g=geometry(mark,w,h,ctx);
-    return g && {selection,mark,g,w,h};
+    return g && {selection:key,mark,g,w,h};
   }
   const point = (event,w,h) => {
     const rect=ink.getBoundingClientRect();
@@ -176,9 +187,9 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,
     gesture=null;
     const next=current?.preview;
     const initial=next&&valuesOf(current.g);
-    if (next&&!canceled&&selection===current.selection&&read(selection)===current.mark &&
+    if (next&&!canceled&&selection()===current.selection&&read(current.selection)===current.mark &&
         Object.entries(valuesOf(next)).some(([key,value])=>Math.abs(value-initial[key])>1e-6)) {
-      commit(selection,transformed(current.mark,next,current.w,current.h));
+      commit(current.selection,transformed(current.mark,next,current.w,current.h));
     } else redraw();
   }
   function addField(group,key,caption,description) {
@@ -278,15 +289,7 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,
   }
 
   return {
-    setActive(on) { if (!on) selection=null; enabled=on; refresh(); },
-    clear() { selection=null; },
-    remove() {
-      if (!selected()) return false;
-      const key=selection;
-      selection=null;
-      erase(key);
-      return true;
-    },
+    setActive(on) { enabled=on; refresh(); },
     refresh,
     get dragging() { return !!gesture; },
     preview(container,index) {
@@ -297,8 +300,7 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,
       const [w,h]=mediaSize(),p=point(event,w,h);
       let active=selected(), action=active ? target(active,p,event.pointerType) : null;
       if (action===null) {
-        selection=find([p[0]/w,p[1]/h]);
-        pick(selection);
+        pick(find([p[0]/w,p[1]/h]));
         active=selected();
         if (active) action='move';
       }
