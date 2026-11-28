@@ -27,19 +27,10 @@ Record a playtest once. A single `.ftape` keeps **gameplay frames, simulation, t
 
 Configured recorders can **stream video, events, and growing attachments to the private review hub during capture**. When capture ends, the hub validates and publishes one `.ftape` with a link ready to share. The ZIP archive preserves original attachment bytes and identifies missing or repeated pictures in its frame map. [Recording format](docs/format.md) · [Portal setup](docs/usage.md#lan-portal)
 
-<details>
-<summary>See the synchronized data for frame 42</summary>
-
-![Frame data dialog over the rally game, showing the physics step, vehicle telemetry, and CPU profile events for source frame 42](docs/evidence/readme-game-frame-data.webp)
-
-At the marked frame, the front-right wheel reports zero contacts and 11 mm of suspension travel at 64.8 km/h. The `VehiclePhysics` scope took 9.4 ms on the game thread.
-
-</details>
-
 ## Capture, review, share
 
 1. **Capture a playtest.** Record a game window or embed capture in your game to add engine data.
-2. **Mark the moment.** Find the recording in the catalog, step to the source frame, and add an arrow, box, or note. Marks can span a range of frames and save with the recording.
+2. **Mark the moment.** Find the recording in the catalog, step to the source frame, and add an arrow, box, or note. Edits save automatically. The standalone browser reviewer saves a local draft.
 3. **Share the evidence.** Copy the private portal link or hand over the `.ftape` file. A developer or coding agent can inspect the marks and matching events, then export annotated stills.
 
 ## Try it

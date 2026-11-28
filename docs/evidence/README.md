@@ -42,7 +42,7 @@ after the catalog update. All 12 workspace tests passed.
   undo and redo. Use **Command** in place of **Ctrl** on Mac. The arrows also accept Pencil taps.
 - The catalog defaults to newest capture first. Rows show **New**, **Opened**, or **Annotated**.
   Opened history is stored in the current browser. Saved marks take precedence over that history.
-- **View** contains **Frame data** and **Refresh recordings**. **File** contains export and the
+- **View** contains **Refresh recordings**. **File** contains export and the
   available file, sharing and account actions. On the portal, **Ctrl+C** or **Command+C** copies
   the open recording's link. Text selections and text fields keep their normal copy behavior.
 - The passkey button has a 52 CSS px minimum height, 17 CSS px label, and 20 CSS px key icon
@@ -82,13 +82,12 @@ CHROME=google-chrome tools/bench-player/browser.py play docs/evidence/browser-in
 | Pane controls | Drag the sidebar across the player frame and grow the timeline using touch. Collapse and reopen both panes. Reload and switch takes, then scrub and draw. | Chromium passed server and standalone checks at desktop, tablet and narrow sizes. The live portal also passed collapse and reveal on the first recording. |
 | Pen width | Change a preset and simulate Pencil hover with a two-finger pinch. Draw a stroke with the new width. | The server and standalone Chromium probes verified the size picker and hover gesture. The server saved a stroke with the adjusted width. |
 | Transform | Move, rotate and resize a mark. Scrub a label with mouse, touch or pen, cancel a preview, and undo a completed drag in one step. Reopen the take and check export. | The server and standalone Chromium probes passed. The server reopened the authored transform and the CLI export rendered transformed pixels. |
-| Menus and player | Open File and View by mouse, keyboard and touch. Verify Escape and Frame data focus return, click through to the frame, play or step with every button, and export through File. | Both browser hosts exported readable archives. The live smoke confirmed the menu closed when the reviewer received the playback click. The standalone playback instrument reached its completion marker. |
+| Menus and player | Open File and View by mouse, keyboard and touch. Verify Escape, click through to the frame, play or step with every button, and export through File. | Both browser hosts exported readable archives. The live smoke confirmed the menu closed when the reviewer received the playback click. The standalone playback instrument reached its completion marker. |
 
 The sidebar drag and numeric scrubs listen for movement in their owning document. A native
 popover only sees dismissal events in its own document, so the reviewer iframe also forwards
-pointer and Escape dismissal to the catalog. For save and reopen tests, wait for the exact
-**Saved in recording** status. Matching the substring “saved” also matches **Unsaved changes**
-and can bring up the discard dialog before the browser probe expects it.
+pointer and Escape dismissal to the catalog. The reviewer autosaves committed edits. For a
+persistence check, wait for **Saved in recording** or reopen the take and check the authored mark.
 
 The desktop captures compare `768a516` and `00bd2ee` at 1440×840 CSS px with device scale 1.
 Both use the standalone HTML, frame 0 of the synthetic browser take, and a box drawn from

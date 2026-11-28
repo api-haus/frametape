@@ -506,7 +506,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
                 let annotations: Annotations = serde_json::from_value(data["annotations"].clone())
                     .map_err(io::Error::other)?;
                 let mut stale = false;
-                let saved = frametape::edit_annotations(&path, |_| {
+                let saved = frametape::edit_annotations_with_metadata(&path, |_| {
                     if data["revision"].as_str() != Some(revision(&path)?.as_str()) {
                         stale = true;
                         return Err(io::Error::new(
@@ -523,12 +523,11 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
                         b"Recording changed in another editor. Reload before saving.".to_vec(),
                     ));
                 }
-                saved?;
+                let revision = export::cache_key_metadata(&path, &saved?)?;
                 Ok((
                     200,
                     "application/json".into(),
-                    serde_json::to_vec(&json!({"revision":revision(&path)?}))
-                        .map_err(io::Error::other)?,
+                    serde_json::to_vec(&json!({"revision":revision})).map_err(io::Error::other)?,
                 ))
             }
             _ => Ok((404, "text/plain".into(), b"unknown route".to_vec())),

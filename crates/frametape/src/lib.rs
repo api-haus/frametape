@@ -614,6 +614,14 @@ pub fn edit_annotations(
     path: &Path,
     edit: impl FnOnce(Annotations) -> Result<Annotations>,
 ) -> Result<()> {
+    edit_annotations_with_metadata(path, edit).map(drop)
+}
+
+/// Returns the metadata of the committed archive for callers tracking its revision.
+pub fn edit_annotations_with_metadata(
+    path: &Path,
+    edit: impl FnOnce(Annotations) -> Result<Annotations>,
+) -> Result<fs::Metadata> {
     let canonical = fs::canonicalize(path)?;
     let path = canonical.as_path();
     let mut lock_path = path.as_os_str().to_owned();
@@ -657,7 +665,9 @@ pub fn edit_annotations(
             .map_err(invalid)?;
         serde_json::to_writer(&mut target, &annotations).map_err(invalid)?;
         target.finish().map_err(invalid)?.sync_all()?;
-        fs::rename(&temp, path)
+        let metadata = fs::metadata(&temp)?;
+        fs::rename(&temp, path)?;
+        Ok(metadata)
     })();
     if result.is_err() {
         let _ = fs::remove_file(temp);

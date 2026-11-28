@@ -138,7 +138,6 @@ button { background:var(--control); color:var(--fg); border:1px solid var(--line
 #playback-controls button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 #playback-controls #play { min-width:40px; color:var(--accent); }
 #playback-controls #play[data-icon=pause] { background:var(--selected); }
-#save.icon-button { min-height:32px; flex:none; }
 #transport > span { margin-left:6px; } #transport #status { color:var(--dim); margin-left:auto; }
 #track { display:block; flex:1; width:100%; min-height:26px; }
 button:not(:disabled):hover { background:var(--hover); } button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
@@ -236,7 +235,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
       <button id="fwd" type="button" title="Next frame (→)">Next frame</button>
       <button id="last" type="button" title="Last frame (End)">Last frame</button>
     </div>
-    <span id="clock"></span><button id="save" type="button" title="Save (Ctrl/⌘+S)">Save</button><span id="status"></span>
+    <span id="clock"></span><span id="status" role="status"></span>
   </div>
   <canvas id="track"></canvas>
 </section>
@@ -249,7 +248,7 @@ const N = TAKE.frames, TOLERANCE = 0.015;
 const HOST = parent.frametapeHost;
 const { iconButton, mountTransform, mountBrushSize, mountOutliner, mountMarkProperties, baseMark,
   markPoints, pixelMatrix, localPoint, worldPoint, arrowheads, colourHex:hex, colourRgb } = parent.frametapeEditorTools;
-let revision = TAKE.revision, saving = false, savedDoc = JSON.stringify(MARKS);
+let revision = TAKE.revision, saving, savedDoc = JSON.stringify(MARKS);
 const DEFAULT_COLOUR = [255, 72, 72], DEFAULT_WIDTH = 0.0035, DEFAULT_TEXT_SIZE = 0.035;
 const TOOLS = [['transform','transform','Transform'], ['rectangle','rectangle','Box'], ['ellipse','ellipse','Oval'], ['brush','pen','Pen'], ['arrow','arrow','Arrow'], ['text','text','Text'], ['erase','erase','Erase']];
 let doc = MARKS || { version: 2, containers: [] };
@@ -266,11 +265,9 @@ const editingGesture = () => !!(drag || grab?.range || transform.dragging);
 const mediaSize = () => [v.videoWidth || Math.max(ink.clientWidth,1), v.videoHeight || Math.max(ink.clientHeight,1)];
 const historyState = () => ({document:JSON.stringify(doc), sel, selection, laneSelected});
 function snapshot() { undo.push(historyState()); redo.length = 0; }
-let reportedDirty=null;
-function reportDirty(){const value=dirty||!!editing||editingGesture();if(value!==reportedDirty){reportedDirty=value;parent.postMessage({type:'dirty',id:TAKE.id,value},'*')}}
 function changed() {
-  dirty = true; reportDirty();
-  $('status').textContent = 'Unsaved changes';
+  dirty = true;
+  $('status').textContent = 'Saving annotations…';
   clearTimeout(changed.timer); changed.timer = setTimeout(save, 600);
   draw();
 }
@@ -306,7 +303,7 @@ function layout() {
   draw();
 }
 
-let player, publishedFrame=-1;
+let player, displayedFrame=-1;
 function seek(f) {
   if (!N) return;
   player.seekSource(f);
@@ -316,12 +313,11 @@ player = N ? new parent.FrametapeVideoPlayer({
   video:v, frames:TAKE.timeline, preview:$('decoded-frame'), prefetch:new parent.FrametapeDecodedFrames({document}),
   open:(compatible,signal)=>HOST.video(TAKE.id,compatible,signal),
   onPosition:({index,missing,picture,uncovered,sourceTimeNs})=>{
-    const changed=index!==cur||publishedFrame!==index;cur=index;positionNs=sourceTimeNs;
+    const changed=displayedFrame!==index;displayedFrame=cur=index;positionNs=sourceTimeNs;
     if (selection && !readMark(selection)) selection = null;
     updateClock();
     v.style.visibility=uncovered?'hidden':'visible';
     $('coverage').textContent=uncovered?'No captured picture at this position':missing?'No captured picture at this position · holding recorded picture '+picture:'';
-    if(publishedFrame!==cur){publishedFrame=cur;parent.postMessage({type:'frame',id:TAKE.id,frame:cur,playing:!v.paused&&!v.seeking},'*')}
     if(changed)draw();
   },
   onState:state=>{
@@ -457,7 +453,6 @@ function drawInk() {
   transform.refresh();
 }
 function draw() {
-  reportDirty();
   drawInk();
   drawObjects();
   updateClock();
@@ -617,7 +612,6 @@ function beginText(at, existing) {
   label.value = existing ? baseMark(doc.containers[existing[0]].marks[existing[1]]).text : '';
   placeLabel();
   label.focus();
-  reportDirty();
 }
 function commitText() {
   const e = editing;
@@ -632,11 +626,10 @@ function commitText() {
       else eraseMark(e.existing);
     }
   } else if (text) addMark({ mark: 'text', at: e.at, text, size: DEFAULT_TEXT_SIZE, colour });
-  reportDirty();
 }
 label.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { commitText(); e.preventDefault(); }
-  else if (e.key === 'Escape') { editing = null; labelEditor.hidden = true; reportDirty(); }
+  else if (e.key === 'Escape') { editing = null; labelEditor.hidden = true; }
   e.stopPropagation();
 });
 labelEditor.addEventListener('focusout', event => {
@@ -666,7 +659,7 @@ const brushSize=mountBrushSize({
   ink,button:widthButton,pen:document.querySelector('[data-t=brush]'),iconButton,mediaSize,read:()=>width,
   write:value=>{width=value},persist:keepTools,isBrush:()=>tool==='brush',isBusy:editingGesture,
 });
-const transportIcons={first:'first',back:'left',play:'play',fwd:'right',last:'last',save:'save',undo:'undo',redo:'redo','label-done':'check'};
+const transportIcons={first:'first',back:'left',play:'play',fwd:'right',last:'last',undo:'undo',redo:'redo','label-done':'check'};
 for (const [id,icon] of Object.entries(transportIcons)) {
   const button=$(id);
   iconButton(button,icon,button.textContent,button.title || button.textContent);
@@ -753,31 +746,52 @@ showObjects(docked.matches);
 transform.setActive(tool==='transform');
 
 // Save serialized revisions inside the single archive. Failed writes retain the authored document.
-async function save() {
-  if (saving) return;
-  saving = true;
+function save() {
+  clearTimeout(changed.timer);
+  return saving ??= writeChanges().finally(() => { saving = null; });
+}
+async function writeChanges() {
   let wrote = false;
   try {
-    while (JSON.stringify(doc) !== savedDoc) {
-      const text = JSON.stringify(doc);
-      $('status').textContent = 'Saving recording…';
+    for (let text = JSON.stringify(doc); text !== savedDoc; text = JSON.stringify(doc)) {
       const result = await HOST.save(TAKE.id, JSON.parse(text), revision);
       revision = result.revision; savedDoc = text; wrote = true;
+      window.frametapeSaveGeneration++;
     }
-    dirty = false; $('status').textContent = HOST.saveMode==='draft'?'Draft saved in browser · export .ftape to share':'Saved in recording';
-  } catch (e) { dirty = true; $('status').textContent = 'Save failed: ' + e.message; }
-  finally {
-    saving = false; reportDirty();
+    dirty = false;
+    $('status').textContent = HOST.saveMode==='draft'?'Draft saved in browser':'Saved in recording';
+    return true;
+  } catch (error) {
+    dirty = true;
+    $('status').textContent = 'Autosave failed: ' + error.message;
+    return false;
+  } finally {
     if (wrote) parent.postMessage({type:'saved',id:TAKE.id},'*');
   }
 }
+window.frametapeSaveGeneration = 0;
+window.frametapeFlush = async () => {
+  if (document.activeElement?.matches('input, select, textarea')) document.activeElement.blur();
+  if (editing) commitText();
+  return await save() && !editing && !editingGesture();
+};
+window.frametapeDiscard = () => {
+  clearTimeout(changed.timer);
+  dirty = false;
+  editing = drag = grab = null;
+  transform.finish(true);
+};
 async function exportCopy(){
+  await window.frametapeFlush();
+  const autosaveError=dirty ? $('status').textContent : '';
+  const notice=message=>{$('status').textContent=autosaveError ? message+' · '+autosaveError : message;};
   const text=JSON.stringify(doc);
-  try{const pending=HOST.export(TAKE.id,JSON.parse(text),revision);$('status').textContent='Preparing annotated copy…';const result=await pending;$('status').textContent=result.state==='saved'?'Annotated copy saved':result.state==='cancelled'?'Export canceled · draft retained':'Download requested · draft retained';}
-  catch(error){$('status').textContent='Export failed: '+error.message}
+  try{
+    notice('Preparing annotated copy…');
+    const result=await HOST.export(TAKE.id,JSON.parse(text),revision);
+    notice(result.state==='saved'?'Annotated copy saved':result.state==='cancelled'?'Export canceled':'Download requested');
+  }catch(error){notice('Export failed: '+error.message);}
 }
-$('save').hidden=HOST.saveMode==='draft';
-$('save').onclick=save;
 addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='export')exportCopy()});
 $('first').onclick = () => seek(0); $('last').onclick = () => seek(N - 1);
 $('back').onclick = () => player?.step(-1); $('fwd').onclick = () => player?.step(1);
@@ -790,7 +804,7 @@ function shortcut(e) {
   const k = e.key, mod = (e.ctrlKey || e.metaKey) && !e.altKey;
   if (mod && k.toLowerCase() === 'z') { e.shiftKey ? step(redo, undo) : step(undo, redo); e.preventDefault(); }
   else if (mod && k.toLowerCase() === 'y') { step(redo, undo); e.preventDefault(); }
-  else if (mod && k.toLowerCase() === 's') { HOST.saveMode==='draft'?exportCopy():save(); e.preventDefault(); }
+  else if (mod && k.toLowerCase() === 's') { HOST.saveMode==='draft'?exportCopy():window.frametapeFlush(); e.preventDefault(); }
   else if (e.ctrlKey || e.metaKey || e.altKey || editingGesture()) return;
   else if (k === ' ' && !e.target.closest?.('button:not(.take), a, summary')) {
     if (!e.repeat) togglePlayback();
@@ -807,9 +821,7 @@ function shortcut(e) {
 window.frametapeShortcut = shortcut;
 window.frametapeTogglePlayback = togglePlayback;
 addEventListener('keydown', shortcut);
-addEventListener('beforeunload', e => { if (dirty || editing || editingGesture()) e.preventDefault(); });
-addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='discard'){clearTimeout(changed.timer);dirty=false;editing=drag=grab=null;transform.finish(true)}});
-label.addEventListener('input',reportDirty);
+addEventListener('beforeunload', e => { if (dirty || editing || editingGesture()) { void window.frametapeFlush(); e.preventDefault(); } });
 v.addEventListener('loadedmetadata', layout);
 addEventListener('resize', layout);
 const transport = $('transport');
@@ -825,6 +837,6 @@ const stageResize = new ResizeObserver(layout);
 stageResize.observe($('surface'));
 stageResize.observe(track);
 $('status').textContent = HOST.saveMode==='draft'?'Local browser review · original file unchanged':'Annotations saved in recording';
-if (!N) { document.querySelectorAll('#toolbar button,#transport button').forEach((b) => b.disabled = true); ink.style.pointerEvents = 'none'; parent.postMessage({type:'frame',id:TAKE.id,frame:null},'*'); }
+if (!N) { document.querySelectorAll('#toolbar button,#transport button').forEach((b) => b.disabled = true); ink.style.pointerEvents = 'none'; }
 layout(); if(!N)$('coverage').textContent='This recording contains channel events without video';
 </script>

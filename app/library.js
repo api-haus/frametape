@@ -1,4 +1,4 @@
-export const size=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(1)+' KB';
+const size=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(1)+' KB';
 
 function matches(row,needle){
   return [row.name,row.manifest?.metadata?.host,row.manifest?.metadata?.project,row.manifest?.metadata?.device,...(row.labels||[]),...(row.manifest?.channels||[]).map(c=>c.id)].join(' ').toLowerCase().includes(needle);
@@ -229,7 +229,6 @@ export function mountLibrary(host,open){
         if(attempt===generation){refreshing=$('refresh').disabled=false;schedule()}
       }
     },
-    record,
     async refreshRecord(id){
       await record(id,true);
       filter();

@@ -104,7 +104,6 @@ export class BrowserReviewHost {
  }
  async frame(id,index){const row=this.row(id),picture=row.info.frames[index]?.video_frame;if(picture==null)return null;return this.media.frame(row,await this.source(row),picture)}
  async video(id,compatible=false){const row=this.row(id);return this.media.video(row,await this.source(row),compatible)}
- async events(id,index){return JSON.parse(this.row(id).state.events_at(index??-1))}
  async bundle(row,annotations){
   const writer=new zip.ZipWriter(new zip.BlobWriter('application/x-frametape'),{useWebWorkers:false});
   for(const entry of row.entries){if(entry.filename==='annotations.json')continue;

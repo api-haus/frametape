@@ -118,8 +118,8 @@ The entirely browser-local version is [web/app/frametape.html](../web/app/framet
 and open the single HTML file, then select local recordings/folders. It requires no recording
 server and uploads no files. Video indexing and playback run on this device.
 The separately licensed FFmpeg codec program is fetched from a pinned, integrity-checked upstream
-URL on first use and cached; the app/model itself is embedded. Browser drafts persist in IndexedDB
-with generation checks. Export produces a new `.ftape` copy and preserves original channels and
+URL on first use and cached; the app/model itself is embedded. Edits autosave as browser drafts in
+IndexedDB with generation checks. Export produces a new `.ftape` copy and preserves original channels and
 attachments. Originals remain unchanged. A requested download is labeled as requested, since the
 browser cannot confirm whether you kept the file.
 
@@ -141,7 +141,8 @@ JavaScript dependencies build through nodebox. Third-party browser notices ship 
 
 The local app catalogs a folder with previews, search and sorting. Open a take, step or
 scrub source frames, draw boxes/ellipses/arrows/brush strokes/text, move or erase marks,
-edit inclusive ranges, undo/redo and save. Playback and paused review use the same video decoder;
+edit inclusive ranges, and undo or redo. The desktop and server-backed reviewers automatically
+save edits inside the recording. Playback and paused review use the same video decoder;
 frame stepping seeks indexed presentation timestamps. Raw H.264 is remuxed once against the
 recorded source clock without re-encoding. Unsupported codecs get a full-resolution compatible
 video once; source attachments remain intact. Previous/Next move between recorded video pictures;
