@@ -10,6 +10,7 @@ const icons = {
   arrow:'M4 19 19 4m-8 0h8v8',
   text:'M5 7V4h14v3M12 4v16m-4 0h8',
   layers:'m3 8 9-5 9 5-9 5-9-5zm0 4 9 5 9-5M3 16l9 5 9-5',
+  trash:'M4 7h16m-13 0 1 13h8l1-13M9 7V4h6v3m-5 3v7m4-7v7',
   erase:'m5 14 10-10 5 5L10 19H8zM9 10l6 6m-5 3h10',
   size:'M5 7h14M3 12h18M1 18h22',
   undo:'M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-3',

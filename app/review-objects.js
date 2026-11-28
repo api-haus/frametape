@@ -42,6 +42,11 @@ export function mountOutliner({list, empty, iconButton, pick, defaultColour}) {
         if (item === row.item) item = item.nextSibling;
         else list.insertBefore(row.item, item);
       }
+      const active = next.get(selected);
+      if (active && selected !== previousSelection) {
+        const row = active.item.getBoundingClientRect(), view = list.getBoundingClientRect();
+        list.scrollTop += Math.min(0, row.top - view.top) + Math.max(0, row.bottom - view.bottom);
+      }
       rows = next;
       previous = entries;
       previousSelection = selected;
@@ -51,14 +56,34 @@ export function mountOutliner({list, empty, iconButton, pick, defaultColour}) {
 }
 
 // The inspector sends a patch for the mark it last rendered. The editor owns history and writes.
-export function mountMarkProperties({panel, empty, defaults, mediaSize, write, remove}) {
+export function mountMarkProperties({panel, heading, removeButton, defaults, mediaSize, write, remove}) {
   const doc = panel.ownerDocument;
-  let current, short, fields = [];
-  function field(caption, tag, attributes, read, patch) {
+  let current, short, group, fields = [];
+  removeButton.onclick = () => remove(current);
+  function section(title) {
+    group = doc.createElement('fieldset');
+    if (title) {
+      const legend = doc.createElement('legend');
+      legend.textContent = title;
+      group.append(legend);
+    }
+    panel.append(group);
+  }
+  function field(caption, tag, attributes, read, patch, unit) {
     const label = doc.createElement('label'), input = Object.assign(doc.createElement(tag), attributes);
+    const name = doc.createElement('span');
+    name.textContent = caption;
     label.className = 'object-field';
-    label.append(caption, input);
-    panel.append(label);
+    label.append(name, input);
+    group.append(label);
+    if (unit) {
+      const suffix = doc.createElement('span');
+      suffix.className = 'object-unit';
+      suffix.textContent = unit;
+      suffix.setAttribute('aria-hidden', 'true');
+      label.append(suffix);
+      input.setAttribute('aria-label', caption + (unit === 'px' ? ' in pixels' : ' in percent'));
+    }
     const sync = shape => {
       if (input.type === 'checkbox') input.checked = read(shape);
       else input.value = read(shape);
@@ -75,7 +100,7 @@ export function mountMarkProperties({panel, empty, defaults, mediaSize, write, r
     };
     return input;
   }
-  function colour(caption, key, fallback) {
+  function colour(caption, key, fallback, toggle) {
     const read = shape => colourHex(shape[key] ?? fallback(shape));
     const input = field(caption, 'input', {type:'text', spellcheck:false, maxLength:7}, read,
       input => /^#?[0-9a-f]{6}$/i.test(input.value) ? {[key]:colourRgb('#'+input.value.slice(-6))} : null);
@@ -85,15 +110,21 @@ export function mountMarkProperties({panel, empty, defaults, mediaSize, write, r
     swatch.setAttribute('aria-label', caption + ' picker');
     label.replaceWith(row);
     row.append(label, swatch);
+    if (toggle) {
+      row.classList.add('object-fill');
+      row.prepend(toggle.parentElement);
+      input.setAttribute('aria-label', caption);
+      label.firstElementChild.hidden = true;
+    }
     swatch.onchange = () => { input.value = swatch.value; input.onchange(); };
     fields.push(shape => {
       swatch.value = read(shape);
       input.disabled = swatch.disabled = key === 'fill' && !shape.fill;
     });
   }
-  const number = (caption, attributes, read, patch) => field(caption, 'input',
+  const number = (caption, unit, attributes, read, patch) => field(caption, 'input',
     {type:'number', ...attributes}, read, (input, shape) => input.validity.valid && Number.isFinite(input.valueAsNumber)
-      ? patch(input.valueAsNumber, shape) : null);
+      ? patch(input.valueAsNumber, shape) : null, unit);
   function options(caption, values, read, patch) {
     const select = field(caption, 'select', {}, read, (input, shape) => patch(input.value, shape));
     for (const [value, name] of values) select.add(new doc.defaultView.Option(name, value));
@@ -101,39 +132,36 @@ export function mountMarkProperties({panel, empty, defaults, mediaSize, write, r
   function controls(kind) {
     panel.replaceChildren();
     fields = [];
-    colour(kind === 'text' ? 'Colour' : 'Stroke colour', 'colour', () => defaults.colour);
-    const key = kind === 'text' ? 'size' : 'width';
-    number(kind === 'text' ? 'Text size (px)' : 'Stroke width (px)', {min:0.01, step:'any'},
-      shape => Number(((shape[key] ?? defaults[key]) * short).toFixed(2)),
-      value => Number.isFinite(Math.fround(value / short)) ? {[key]:value / short} : null);
-    if (kind === 'text') {
+    const text = kind === 'text', key = text ? 'size' : 'width';
+    section(text ? '' : 'Stroke');
+    if (text) {
       field('Text', 'textarea', {rows:2}, shape => shape.text,
         input => input.value.trim() ? {text:input.value.trim()} : null);
-    } else {
-      const style = (shape, values) => ({style:{...shape.style, ...values}});
-      options('Stroke style', [['solid', 'Solid'], ['dashed', 'Dashed']],
-        shape => shape.style?.dashed ? 'dashed' : 'solid',
-        (value, shape) => style(shape, {dashed:value === 'dashed'}));
-      number('Ink opacity (%)', {min:0, max:100, step:1}, shape => shape.style?.opacity ?? 100,
-        (value, shape) => style(shape, {opacity:value}));
     }
-    if (kind === 'rectangle' || kind === 'ellipse') {
-      field('Fill', 'input', {type:'checkbox'}, shape => !!shape.fill,
-        (input, shape) => ({fill:input.checked ? shape.colour ?? defaults.colour : undefined}));
-      colour('Fill colour', 'fill', shape => shape.colour ?? defaults.colour);
-    }
+    colour('Colour', 'colour', () => defaults.colour);
+    number(text ? 'Size' : 'Width', 'px', {min:0.01, step:'any'},
+      shape => Number(((shape[key] ?? defaults[key]) * short).toFixed(2)),
+      value => Number.isFinite(Math.fround(value / short)) ? {[key]:value / short} : null);
+    if (text) return;
+    const style = (shape, values) => ({style:{...shape.style, ...values}});
+    options('Pattern', [['solid', 'Solid'], ['dashed', 'Dashed']],
+      shape => shape.style?.dashed ? 'dashed' : 'solid',
+      (value, shape) => style(shape, {dashed:value === 'dashed'}));
     if (kind === 'arrow') {
+      section('Arrowheads');
       const heads = [['none', 'None'], ['open', 'Open'], ['triangle', 'Triangle']];
-      for (const [caption, key, fallback] of [['Start arrowhead','start_head','none'], ['End arrowhead','end_head','open']]) {
+      for (const [caption, key, fallback] of [['Start','start_head','none'], ['End','end_head','open']]) {
         options(caption, heads, shape => shape[key] ?? fallback, value => ({[key]:value}));
       }
     }
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'object-delete';
-    button.textContent = 'Delete element';
-    button.onclick = () => remove(current);
-    panel.append(button);
+    section('');
+    if (kind === 'rectangle' || kind === 'ellipse') {
+      const toggle = field('Fill', 'input', {type:'checkbox'}, shape => !!shape.fill,
+        (input, shape) => ({fill:input.checked ? shape.colour ?? defaults.colour : undefined}));
+      colour('Fill colour', 'fill', shape => shape.colour ?? defaults.colour, toggle);
+    }
+    number('Ink opacity', '%', {min:0, max:100, step:1}, shape => shape.style?.opacity ?? 100,
+      (value, shape) => style(shape, {opacity:value}));
   }
   return {
     render(mark) {
@@ -143,8 +171,8 @@ export function mountMarkProperties({panel, empty, defaults, mediaSize, write, r
       if (shape && (!current || baseMark(current).mark !== shape.mark)) controls(shape.mark);
       current = mark;
       short = size;
-      panel.hidden = !mark;
-      empty.hidden = !!mark;
+      heading.textContent = shape ? kinds[shape.mark][1] + ' properties' : 'Properties';
+      removeButton.hidden = !shape;
       if (shape) for (const sync of fields) sync(shape);
     },
   };

@@ -107,7 +107,7 @@ const groups = [
 export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,selection,read,find,pick,commit,pause,redraw,previewFrame}) {
   const doc=ink.ownerDocument, ctx=ink.getContext('2d');
   const fields={};
-  let gesture=null, enabled=false, lock=true;
+  let gesture=null, enabled=false, inspector=false, lock=true;
   try { lock=doc.defaultView.localStorage.getItem('review-transform-uniform')!=='false'; } catch {}
   const ratio=doc.createElement('button');
   ratio.type='button';
@@ -143,7 +143,7 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,selec
 
   function selected() {
     const key=selection();
-    if (!enabled||!key) return null;
+    if (!key) return null;
     const mark=read(key);
     if (!mark) return null;
     const [w,h]=mediaSize(),g=geometry(mark,w,h,ctx);
@@ -275,8 +275,8 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,selec
   }
   const displayValue=value=>String(Math.round(value*10)/10);
   function refresh() {
-    panel.hidden=!enabled;
-    if (!enabled) return;
+    panel.hidden=!(enabled||inspector);
+    if (panel.hidden) return;
     const current=selected(), g=gesture?.preview ?? current?.g;
     panel.toggleAttribute('data-selected',!!g);
     const values=g ? valuesOf(g) : {};
@@ -290,6 +290,7 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,selec
 
   return {
     setActive(on) { enabled=on; refresh(); },
+    setInspector(open) { inspector=open; refresh(); },
     refresh,
     get dragging() { return !!gesture; },
     preview(container,index) {
@@ -345,6 +346,7 @@ export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,selec
       return ['ew-resize','nwse-resize','ns-resize','nesw-resize'][(octant+4)%4];
     },
     paint(canvasW,canvasH) {
+      if (!enabled) return;
       const current=selected();
       if (!current) return;
       const {w,h}=current,g=gesture?.preview ?? current.g,grips=controls(g,unit(w),w,h);
