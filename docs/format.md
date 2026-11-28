@@ -51,6 +51,12 @@ stroke polylines and text anchors; colors are sRGB triples, stroke/text sizes ar
 of the short image dimension. Legacy version-1 annotations migrate on load. Engine-native
 sidecars remain host-owned; Raycat synchronizes authored changes into its delivered bundle.
 
+A transformed mark wraps one base mark in a `transform` mark with a `shape` and an affine
+`matrix` of six finite values `[a, b, c, d, e, f]`. The matrix maps normalized frame coordinates
+to `[a*x + c*y + e, b*x + d*y + f]` and must be invertible. The renderer applies it to the whole
+shape, including its stroke or text. An annotation container keeps the same source-frame range.
+Readers that predate the `transform` mark need an update to read documents containing it.
+
 Native `.aprof`, `.b3rec`, entity JSONL and `.brtake` files stay attached unchanged. Their
 own schema versions, profile retention limits and replay guarantees remain authoritative.
 Bundle availability does not prove physics determinism or reconstruct unrecorded channels.

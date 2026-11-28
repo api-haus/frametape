@@ -124,13 +124,15 @@ impl BrowserAuth {
     }
 
     pub(crate) fn handle(&self, mut request: Request, route: &str) -> io::Result<()> {
-        if request.method() == &Method::Get && route == "auth/signin.js" {
-            return reply(
-                request,
-                200,
-                "text/javascript",
-                include_str!("../../../app/signin.js"),
-            );
+        if request.method() == &Method::Get {
+            let script = match route {
+                "auth/signin.js" => Some(include_str!("../../../app/signin.js")),
+                "auth/review-icons.js" => Some(include_str!("../../../app/review-icons.js")),
+                _ => None,
+            };
+            if let Some(script) = script {
+                return reply(request, 200, "text/javascript", script);
+            }
         }
         if request.method() != &Method::Post || header_value(&request, "Origin") != Some(ORIGIN) {
             return reply(request, 403, "text/plain", "Invalid sign-in request");

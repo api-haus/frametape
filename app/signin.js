@@ -1,13 +1,15 @@
+import {iconButton} from './review-icons.js';
+
 const form = document.getElementById('signin');
 const password = document.getElementById('password');
 const button = document.getElementById('submit');
 const status = document.getElementById('status');
 const enrolling = form.dataset.mode === 'enroll';
+iconButton(button, 'key', enrolling ? 'Create passkey' : button.textContent);
 
 if (enrolling) {
     document.getElementById('instructions').textContent = 'Enter your existing portal password once, then choose 1Password when asked where to save the passkey.';
     password.required = true;
-    button.textContent = 'Create passkey';
 }
 if (form.dataset.mode === 'unavailable') {
     status.textContent = 'Passkey setup is unavailable. Contact the portal owner.';

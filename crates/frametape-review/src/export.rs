@@ -113,6 +113,20 @@ fn burn(
     let h = height as f64;
     let short = w.min(h);
     for mark in marks {
+        let transformed = if let Mark::Transform { matrix, .. } = &mark {
+            let [a, b, c, d, e, f] = matrix.map(f64::from);
+            svg += &format!(
+                "<g transform=\"matrix({a} {} {} {d} {} {})\">",
+                b * h / w,
+                c * w / h,
+                e * w,
+                f * h
+            );
+            true
+        } else {
+            false
+        };
+        let mark = mark.base();
         let [r, g, b] = mark.colour();
         let ink = format!("rgb({r},{g},{b})");
         let stroke = f64::from(mark.width()) * short;
@@ -169,10 +183,14 @@ fn burn(
                     "<text x=\"{}\" y=\"{}\" font-family=\"sans-serif\" font-weight=\"600\" font-size=\"{}\" dominant-baseline=\"middle\" fill=\"{ink}\" stroke=\"black\" stroke-width=\"1\" paint-order=\"stroke\">{}</text>",
                     f64::from(at[0]) * w,
                     f64::from(at[1]) * h,
-                    f64::from(size) * short,
-                    escaped(&text)
+                    f64::from(*size) * short,
+                    escaped(text)
                 )
             }
+            Mark::Transform { .. } => unreachable!("transforms are validated before export"),
+        }
+        if transformed {
+            svg += "</g>";
         }
     }
     svg += "</svg>";

@@ -3,6 +3,9 @@ import {DecodedFrames} from './decoded-frames.js';
 import {mountLibrary,size} from './library.js';
 import {annotationPointers} from './annotation-pointer.js';
 import {mountSplitPane} from './split-pane.js';
+import {iconButton} from './review-icons.js';
+import {mountBrushSize} from './review-brush-size.js';
+import * as transforms from './review-transform.js';
 export function mount(host){
 
 const $=id=>document.getElementById(id);
@@ -12,12 +15,17 @@ window.FrametapeVideoPlayer=VideoPlayer;
 window.FrametapeDecodedFrames=DecodedFrames;
 window.frametapeAnnotationPointers=annotationPointers;
 window.frametapeSplitPane=mountSplitPane;
+window.frametapeEditorTools={...transforms,iconButton,mountBrushSize};
+for(const [id,icon] of Object.entries({'open-file':'file','open-folder':'folder',download:'download',share:'link',refresh:'refresh',toggle:'data',signout:'logout','close-details':'close'})){
+  const button=$(id);
+  iconButton(button,icon,button.textContent);
+}
 const main=document.querySelector('main');
 mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',property:'--library-width',bindPointer:annotationPointers(document),limits:()=>{
   const width=main.clientWidth,max=Math.max(0,Math.min(Math.floor(width*(width<=680?.5:.64)),width-168));
   return [Math.min(132,max),max];
 }});
-if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';$('download').textContent='Export .ftape';}
+if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';iconButton($('download'),'download','Export .ftape');}
 let selected=null,openRequest,eventRequest,timer,dirty=false,eventFrame=null;
 const library=mountLibrary(host,open);
 async function open(id){
@@ -123,9 +131,9 @@ if(host.portal){
     };
   }
   $('share').hidden=false;
-  $('refresh').textContent='Refresh recordings';
+  iconButton($('refresh'),'refresh','Refresh recordings');
   $('share').onclick=async()=>{
-    try{await navigator.clipboard.writeText(location.href);$('share').textContent='Copied';setTimeout(()=>$('share').textContent='Copy link',1500)}
+    try{await navigator.clipboard.writeText(location.href);iconButton($('share'),'check','Copied');setTimeout(()=>iconButton($('share'),'link','Copy link'),1500)}
     catch(error){library.showError(error.message)}
   };
   const uploads=$('uploads');

@@ -1,6 +1,7 @@
 import * as zip from '@zip.js/zip.js/index-native.js';
 import init,{Recording} from './.generated/frametape_web.js';
 import {BrowserMedia} from './browser-media.js';
+import {baseMark} from './review-transform.js';
 zip.configure({useWebWorkers:false,useCompressionStream:true});
 let initialized;
 const model=()=>initialized??=init({module_or_path:Uint8Array.from(atob(FRAMETAPE_MODEL),c=>c.charCodeAt(0))});
@@ -52,7 +53,7 @@ function inline(value){return JSON.stringify(value).replaceAll('<','\\u003c').re
 function updateAnnotationDetails(row){
  const {containers}=row.info.annotations;
  row.annotated=containers.some(c=>c.marks.length>0);
- row.labels=containers.flatMap(c=>c.marks.filter(m=>m.mark==='text').map(m=>m.text));
+ row.labels=containers.flatMap(c=>c.marks.map(baseMark).filter(m=>m.mark==='text').map(m=>m.text));
 }
 
 /** Browser filesystem/media host. Original attachments are retained byte-for-byte in saved copies. */

@@ -90,9 +90,21 @@ pub enum Mark {
         #[serde(default = "default_colour")]
         colour: Colour,
     },
+    Transform {
+        /// Affine matrix `[a, b, c, d, e, f]` in normalized frame coordinates.
+        matrix: [f32; 6],
+        shape: Box<Mark>,
+    },
 }
 
 impl Mark {
+    pub fn base(&self) -> &Self {
+        match self {
+            Mark::Transform { shape, .. } => shape,
+            mark => mark,
+        }
+    }
+
     /// The ink this mark is drawn in.
     pub fn colour(&self) -> Colour {
         match self {
@@ -101,6 +113,7 @@ impl Mark {
             | Mark::Arrow { colour, .. }
             | Mark::Stroke { colour, .. }
             | Mark::Text { colour, .. } => *colour,
+            Mark::Transform { shape, .. } => shape.colour(),
         }
     }
 
@@ -112,6 +125,7 @@ impl Mark {
             | Mark::Arrow { width, .. }
             | Mark::Stroke { width, .. } => *width,
             Mark::Text { .. } => 0.0,
+            Mark::Transform { shape, .. } => shape.width(),
         }
     }
 
@@ -123,6 +137,14 @@ impl Mark {
             Mark::Arrow { from, to, .. } => vec![*from, *to],
             Mark::Stroke { points, .. } => points.clone(),
             Mark::Text { at, .. } => vec![*at],
+            Mark::Transform {
+                matrix: [a, b, c, d, e, f],
+                shape,
+            } => shape
+                .points()
+                .into_iter()
+                .map(|[x, y]| [a * x + c * y + e, b * x + d * y + f])
+                .collect(),
         }
     }
 
@@ -142,6 +164,7 @@ impl Mark {
             Mark::Arrow { from, to, .. } => {
                 (from[0] - to[0]).abs() < 1e-4 && (from[1] - to[1]).abs() < 1e-4
             }
+            Mark::Transform { shape, .. } => shape.is_empty(),
         }
     }
 
@@ -162,12 +185,20 @@ impl Mark {
             }
             Mark::Stroke { points, .. } => points.iter_mut().for_each(shift),
             Mark::Text { at, .. } => shift(at),
+            Mark::Transform { matrix, .. } => {
+                matrix[4] += delta[0];
+                matrix[5] += delta[1];
+            }
         }
     }
 
     /// The mark the review UI's eraser keeps: the same mark without a `text` that is only spaces.
     pub fn trimmed(mut self) -> Option<Mark> {
-        if let Mark::Text { text, .. } = &mut self {
+        let base = match &mut self {
+            Mark::Transform { shape, .. } => shape.as_mut(),
+            mark => mark,
+        };
+        if let Mark::Text { text, .. } = base {
             *text = text.trim().to_owned();
         }
         (!self.is_empty()).then_some(self)
@@ -215,7 +246,7 @@ impl Container {
 
     /// The text of every label mark, in authored order.
     pub fn labels(&self) -> impl Iterator<Item = &str> {
-        self.marks.iter().filter_map(|mark| match mark {
+        self.marks.iter().filter_map(|mark| match mark.base() {
             Mark::Text { text, .. } => Some(text.as_str()),
             _ => None,
         })
@@ -262,6 +293,17 @@ impl Annotations {
                 return Err("annotation frame range is reversed".into());
             }
             for mark in &container.marks {
+                if let Mark::Transform { matrix, shape } = mark {
+                    let [a, b, c, d, ..] = *matrix;
+                    let determinant = a * d - b * c;
+                    if matches!(shape.as_ref(), Mark::Transform { .. })
+                        || matrix.iter().any(|value| !value.is_finite())
+                        || !determinant.is_finite()
+                        || determinant == 0.0
+                    {
+                        return Err("invalid annotation transform".into());
+                    }
+                }
                 if mark
                     .points()
                     .iter()
@@ -270,7 +312,7 @@ impl Annotations {
                 {
                     return Err("annotation coordinates must be finite".into());
                 }
-                let size = match mark {
+                let size = match mark.base() {
                     Mark::Text { size, .. } => *size,
                     _ => mark.width(),
                 };
