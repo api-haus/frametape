@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 478" role="img" aria-labelledby="title description" font-family="'Segoe Print', 'Comic Neue', system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="478" viewBox="0 0 960 478" role="img" aria-labelledby="title description" font-family="'Segoe Print', 'Comic Neue', system-ui, sans-serif">
   <title id="title">One Frametape recording, multiple streams</title>
   <desc id="description">Capture an app window with inputs and optionally add engine data. A single .ftape keeps video frames, input, simulation, telemetry, and profiling aligned to source frames. Configured recorders can stream data to the review hub during capture. A QA reviewer marks frame 42 and a coding agent inspects the same frame and its events.</desc>
   <defs>
