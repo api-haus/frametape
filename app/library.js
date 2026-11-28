@@ -3,7 +3,7 @@ export const size=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+'
 function matches(row,needle){
   return [row.name,row.manifest?.metadata?.host,row.manifest?.metadata?.project,row.manifest?.metadata?.device,...(row.labels||[]),...(row.manifest?.channels||[]).map(c=>c.id)].join(' ').toLowerCase().includes(needle);
 }
-const recorded=row=>row.manifest?.created_unix_ns||row.modified_ms*1e6;
+const recorded=row=>row.manifest?.created_unix_ns||row.created_unix_ns||row.modified_ms*1e6;
 const compare={
   modified:(a,b)=>b.modified_ms-a.modified_ms,
   new:(a,b)=>recorded(b)-recorded(a),
@@ -12,7 +12,7 @@ const compare={
   duration:(a,b)=>(b.manifest?.duration_ns||0)-(a.manifest?.duration_ns||0),
   size:(a,b)=>b.bytes-a.bytes,
 };
-const manifestOrder=new Set(['new','old','duration']);
+const manifestOrder=new Set(['duration']);
 
 export function mountLibrary(host,open){
   const $=id=>document.getElementById(id);
@@ -25,12 +25,22 @@ export function mountLibrary(host,open){
   const top=spacer(),bottom=spacer();
   list.replaceChildren(top,bottom);
   const nodes=new Map();
+  const openedHere=new Set(),openedPrefix='frametape:opened:';
   let index=[],visible=[],records=new Map(),pending=new Map(),wanted=[];
   let selected,focused,paint=0,indexed=false,refreshing=false,reading=false,previewing=false,generation=0,scan=0,error='',folderError='';
 
   function schedule(){
     paint||=requestAnimationFrame(draw);
   }
+  const openedKey=id=>openedPrefix+(host.historyKey?.(id)??id);
+  function hasOpened(id){
+    const key=openedKey(id);
+    if(openedHere.has(key))return true;
+    try{return localStorage.getItem(key)==='1'}catch{return false}
+  }
+  addEventListener('storage',event=>{
+    if(event.key===null||event.key.startsWith(openedPrefix))schedule();
+  });
   function filter(){
     const needle=search.value.toLowerCase(),order=sort.value;
     visible=index.map(row=>records.get(row.id)||row);
@@ -157,8 +167,11 @@ export function mountLibrary(host,open){
       button.setAttribute('aria-disabled',String(!!row.error));
       name.textContent=name.title=row.name;
       status.hidden=typeof row.annotated!=='boolean'||!!row.error;
-      status.textContent=row.annotated?'Annotated':'Fresh';
-      status.classList.toggle('annotated',row.annotated===true);
+      if(!status.hidden){
+        const state=row.annotated?'Annotated':hasOpened(id)?'Opened':'New';
+        status.textContent=state;
+        status.dataset.state=state.toLowerCase();
+      }
       detail.textContent=row.error?'Unreadable · '+row.error:row.manifest
         ?`${(row.manifest.duration_ns/1e9).toFixed(1)} s · ${row.manifest.frame_count} frames · ${size(row.bytes)}`
         :'Loading details…';
@@ -223,6 +236,11 @@ export function mountLibrary(host,open){
       schedule();
     },
     select(id){selected=id;schedule()},
+    markOpened(id){
+      const key=openedKey(id);
+      try{localStorage.setItem(key,'1')}catch{openedHere.add(key)}
+      schedule();
+    },
     showError(message){error=message;schedule()},
   };
 }

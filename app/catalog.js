@@ -10,6 +10,7 @@ export function mount(host){
 
 const $=id=>document.getElementById(id);
 const review=$('review'), details=$('details');
+const share=$('share');
 window.frametapeHost=host;
 window.FrametapeVideoPlayer=VideoPlayer;
 window.FrametapeDecodedFrames=DecodedFrames;
@@ -61,7 +62,7 @@ const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('libra
   return [Math.min(132,max),max];
 }});
 if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';$('download').textContent='Export .ftape';}
-let selected=null,openRequest,eventRequest,timer,dirty=false,eventFrame=null;
+let selected=null,openRequest,installedRequest,eventRequest,timer,dirty=false,eventFrame=null;
 const library=mountLibrary(host,open);
 async function open(id){
   const status=$('open-state');
@@ -78,10 +79,11 @@ async function open(id){
     eventRequest?.abort();clearTimeout(timer);timer=null;eventFrame=null;
     selected=id;
     library.select(id);
-    $('empty').style.display='none';review.style.display='block';$('download').disabled=false;$('share').disabled=false;
+    $('empty').style.display='none';review.style.display='block';$('download').disabled=false;share.disabled=false;
     $('toggle').disabled=false;
-    review.srcdoc=html;
     request.installed=true;
+    installedRequest=request;
+    review.srcdoc=html;
     const url=new URL(location.href);url.searchParams.set('take',id);history.replaceState(null,'',url);
   }catch(e){
     if(!signal.aborted)library.showError('Cannot open recording: '+e.message);
@@ -90,17 +92,22 @@ async function open(id){
   }
 }
 review.addEventListener('load',()=>{
-  if(!openRequest?.installed)return;
-  const {focused,play}=openRequest;
-  openRequest=null;
-  $('open-state').hidden=true;
+  if(!installedRequest)return;
+  const request=installedRequest;
+  installedRequest=null;
+  if(openRequest===request){openRequest=null;$('open-state').hidden=true;}
+  const {focused,play}=request;
+  if(review.contentWindow.frametapeShortcut)library.markOpened(selected);
   // Native light dismissal only sees events in the document that owns the menu.
   review.contentDocument.addEventListener('pointerdown',dismissCommands,true);
   review.contentDocument.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&dismissCommands())event.preventDefault();
   },true);
-  if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
-  if(matchMedia('(max-width:680px)').matches)libraryPane.setCollapsed(true);
+  review.contentWindow.addEventListener('keydown',copyLinkShortcut);
+  if(!openRequest){
+    if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
+    if(matchMedia('(max-width:680px)').matches)libraryPane.setCollapsed(true);
+  }
   if(play)review.contentWindow?.frametapeTogglePlayback?.();
 });
 async function refresh(){
@@ -122,6 +129,7 @@ addEventListener('message',event=>{
   if(details.open)refreshEvents(!event.data.playing);
 });
 addEventListener('keydown',event=>{
+  if(copyLinkShortcut(event))return;
   const target=event.target,inViewer=target===document.body||target===review;
   if(openRequest&&(inViewer||target===openRequest.focused)&&event.key===' '&&!event.defaultPrevented&&
     !event.isComposing&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!target.closest?.('input, textarea, select, [contenteditable]')){
@@ -131,6 +139,16 @@ addEventListener('keydown',event=>{
     review.contentWindow?.frametapeShortcut?.(event);
   }
 });
+function copyLinkShortcut(event){
+  const target=event.target;
+  if(share.hidden||share.disabled||event.defaultPrevented||event.isComposing||
+    !(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.key.toLowerCase()!=='c'||
+    target.closest?.('input, textarea, select')||target.isContentEditable||
+    target.ownerDocument?.getSelection()?.isCollapsed===false)return false;
+  event.preventDefault();
+  if(!event.repeat)share.click();
+  return true;
+}
 function refreshEvents(cancel=false){
   if(cancel)eventRequest?.abort();
   if(timer||(!cancel&&eventRequest))return;
@@ -171,9 +189,9 @@ if(host.portal){
       catch(error){library.showError(error.message);button.disabled=false;}
     };
   }
-  $('share').hidden=false;
+  share.hidden=false;
   let feedback;
-  $('share').onclick=async()=>{
+  share.onclick=async()=>{
     const status=$('command-status');
     clearTimeout(feedback);
     try{await navigator.clipboard.writeText(location.href);status.textContent='Link copied'}

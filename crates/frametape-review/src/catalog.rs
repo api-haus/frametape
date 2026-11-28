@@ -58,7 +58,11 @@ impl Recordings {
                 } else {
                     id(&path)
                 };
-                rows.push(file_info(&id, &path));
+                let mut row = file_info(&id, &path);
+                if let Ok(tape) = TapeReader::open(&path) {
+                    row["created_unix_ns"] = json!(tape.manifest.created_unix_ns);
+                }
+                rows.push(row);
                 paths.insert(id, path);
             }
         }
@@ -130,6 +134,7 @@ pub(crate) fn detail(id: &str, path: &Path) -> Value {
     if row["error"].is_null() {
         let inspected = (|| -> io::Result<()> {
             let mut tape = TapeReader::open(path)?;
+            row["created_unix_ns"] = json!(tape.manifest.created_unix_ns);
             let annotations = tape.annotations()?;
             if frametape::transfer::valid_id(id) {
                 for field in ["title", "project", "host"] {

@@ -28,10 +28,10 @@ capture remain unverified; Linux/NVIDIA is the exercised hardware path.
 
 ## Reviewer usability
 
-The LAN portal runs reviewer revision `00bd2ee`. The installed binary serves the matching
-catalog, icons and Transform modules. HTTPS returned the sign-in page, and the live browser
-smoke opened a recording, switched menus and played and paused from the grouped controls.
-All 12 workspace tests passed.
+The live check of reviewer controls at revision `00bd2ee` verified matching catalog, icons and
+Transform modules. HTTPS returned the sign-in page, and the live browser smoke opened a
+recording, switched menus and played and paused from the grouped controls. All 12 workspace
+tests passed.
 
 ### Controls
 
@@ -40,9 +40,11 @@ All 12 workspace tests passed.
   The video surface suppresses browser text selection.
 - Use the arrows below the drawing tools or **Ctrl+Z** and **Ctrl+Shift+Z** for annotation
   undo and redo. Use **Command** in place of **Ctrl** on Mac. The arrows also accept Pencil taps.
-- Catalog rows show **Fresh** or **Annotated** based on saved marks. **View** contains **Frame
-  data** and **Refresh recordings**. **File** contains export and the available file, sharing
-  and account actions.
+- The catalog defaults to newest capture first. Rows show **New**, **Opened**, or **Annotated**.
+  Opened history is stored in the current browser. Saved marks take precedence over that history.
+- **View** contains **Frame data** and **Refresh recordings**. **File** contains export and the
+  available file, sharing and account actions. On the portal, **Ctrl+C** or **Command+C** copies
+  the open recording's link. Text selections and text fields keep their normal copy behavior.
 - Drag the sidebar or timeline divider to resize its pane. A small chevron tab hides or restores
   each pane. A focused divider also accepts arrow keys for resizing and **Enter** to toggle.
   Manual pane preferences persist in the browser. Opening a recording on a narrow screen
@@ -71,7 +73,8 @@ CHROME=google-chrome tools/bench-player/browser.py play docs/evidence/browser-in
 | Check | Acceptance condition | Observed evidence |
 | --- | --- | --- |
 | Cold open | Delay the review response by 500 ms. Select the first row and press Space while the catalog still has focus. Verify drawable pixels and advancing playback. Repeat on the next row and on a direct take link. | Before the fix, the early key went to the catalog and the player stayed paused. After the fix, it played without a click inside the viewer. A check that waited for video readiness missed the original failure. |
-| History and badges | Draw, undo and redo using shortcuts and buttons. Verify the saved marks and the row badge after autosave. | Chromium keyboard and simulated Pencil clicks restored the expected marks. The badge changed between Fresh and Annotated. |
+| History and badges | Use recordings whose capture and edit dates sort in opposite orders. Open one from the list and another by URL. Draw, save, undo and save again. | Portal and standalone Chromium showed the newest capture first. New changed to Opened on review and survived reload. Saving marks changed the row to Annotated, and clearing them restored Opened. |
+| Copy link | Open a portal take. Copy from the editor and catalog by keyboard and from File. Select text in search and use the ordinary copy shortcut. | Chromium copied the matching take URL using both modifiers and the File action. Search copied the selected text. |
 | Stylus sampling | Supply coalesced pen events and attempt a second touch stroke during pen contact. | Chromium persisted all six points in the probe stroke and ignored the palm input. Physical iPad 120 Hz remains unverified. Barrel double-tap and squeeze are native Apple APIs. |
 | Pane controls | Drag the sidebar across the player frame and grow the timeline using touch. Collapse and reopen both panes. Reload and switch takes, then scrub and draw. | Chromium passed server and standalone checks at desktop, tablet and narrow sizes. The live portal also passed collapse and reveal on the first recording. |
 | Pen width | Change a preset and simulate Pencil hover with a two-finger pinch. Draw a stroke with the new width. | The server and standalone Chromium probes verified the size picker and hover gesture. The server saved a stroke with the adjusted width. |
@@ -122,6 +125,7 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 - [Desktop reviewer before the layout changes](reviewer-controls-before.png)
 - [Desktop reviewer with the menus and grouped player](reviewer-controls-after.png)
 - [Touch reviewer with the File menu open](reviewer-controls-phone.png)
+- [Recording states in the portal](reviewer-recording-states.png)
 - [Standalone playback instrument](../../tools/bench-player/browser.py)
 - [Photoshop Free Transform reference](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html)
 - [Missing-frame screenshot](missing-frame.png)
