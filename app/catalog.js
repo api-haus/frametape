@@ -2,6 +2,7 @@ import {VideoPlayer} from './player.js';
 import {DecodedFrames} from './decoded-frames.js';
 import {mountLibrary,size} from './library.js';
 import {annotationPointers} from './annotation-pointer.js';
+import {mountSplitPane} from './split-pane.js';
 export function mount(host){
 
 const $=id=>document.getElementById(id);
@@ -10,6 +11,12 @@ window.frametapeHost=host;
 window.FrametapeVideoPlayer=VideoPlayer;
 window.FrametapeDecodedFrames=DecodedFrames;
 window.frametapeAnnotationPointers=annotationPointers;
+window.frametapeSplitPane=mountSplitPane;
+const main=document.querySelector('main');
+mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',property:'--library-width',bindPointer:annotationPointers(document),limits:()=>{
+  const width=main.clientWidth,max=Math.max(0,Math.min(Math.floor(width*(width<=680?.5:.64)),width-168));
+  return [Math.min(132,max),max];
+}});
 if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play, inspect and annotate. Drafts stay in this browser; export a new recording to share them.';$('download').textContent='Export .ftape';}
 let selected=null,openRequest,eventRequest,timer,dirty=false,eventFrame=null;
 const library=mountLibrary(host,open);

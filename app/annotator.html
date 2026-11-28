@@ -6,7 +6,8 @@
 :root { color-scheme: dark; --bg:#101216; --panel:#1b1e24; --line:#323844; --fg:#e4e7ec; --dim:#8b93a1; --accent:#ffb53d; }
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
-#stage { position:absolute; inset:0 0 150px 0; background:#000; }
+body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,150px); }
+#stage { grid-row:1; position:relative; min-height:0; background:#000; }
 #stage, #track { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 #frame { position:absolute; }
 #frame video, #frame canvas { position:absolute; inset:0; width:100%; height:100%; }
@@ -14,26 +15,28 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:
 #ink, #track { touch-action:none; }
 #label { position:absolute; display:none; background:#000c; color:#fff; border:1px solid var(--accent); font:inherit; padding:2px 4px; resize:none; z-index:3; -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
 #tools-panel { position:absolute; left:6px; top:8px; bottom:8px; width:52px; display:flex; flex-direction:column; gap:4px; z-index:2; }
-#toolbar { display:flex; flex-direction:column; gap:4px; padding:4px; background:#1b1e24e6; border:1px solid var(--line); border-radius:6px; overflow:auto; }
-#toolbar button { width:42px; height:32px; padding:0; font-size:11px; }
+#toolbar { display:flex; flex-direction:column; gap:4px; padding:4px; background:#1b1e24e6; border:1px solid var(--line); border-radius:6px; overflow:hidden auto; scrollbar-width:thin; }
+#toolbar button { width:100%; height:32px; padding:0; font-size:11px; }
 #toolbar > * { flex-shrink:0; }
-#toolbar input[type=color] { width:36px; height:24px; padding:0; border:0; background:none; }
-#toolbar input[type=range] { width:36px; }
+#toolbar input[type=color] { width:min(36px,100%); height:24px; padding:0; border:0; background:none; }
+#toolbar input[type=range] { width:min(36px,100%); margin-inline:0; }
 #history { display:grid; grid-template-columns:1fr 1fr; gap:3px; }
 #history button { display:grid; place-items:center; height:30px; padding:0; }
 #history svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
 button:disabled { opacity:.45; cursor:default; }
 button { background:#262b33; color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; cursor:pointer; }
 button.on { background:var(--accent); border-color:var(--accent); color:#000; }
-#scrob { position:absolute; left:0; right:0; bottom:0; height:150px; display:flex; flex-direction:column; background:var(--panel); border-top:1px solid var(--line); }
-#transport { display:flex; gap:4px; align-items:center; padding:3px 8px; }
+#timeline-rail { grid-row:2; }
+#scrob { grid-row:3; min-height:0; display:flex; flex-direction:column; background:var(--panel); overflow:auto; }
+#scrob[hidden] { display:none; }
+#transport { display:flex; flex:none; gap:4px; align-items:center; padding:3px 8px; }
 #transport button { width:44px; height:26px; padding:0; flex-shrink:0; white-space:nowrap; }
 #transport span { margin-left:8px; } #status { color:var(--dim); margin-left:auto !important; }
-#track { display:block; flex:1; width:100%; min-height:0; }
+#track { display:block; flex:1; width:100%; min-height:26px; }
 button:hover { background:#39404c; } button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
 ::selection { background:var(--accent);color:#101216; } input,textarea { accent-color:var(--accent);caret-color:var(--accent); }
 #status { min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; } #clock { font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0; }
-@media(max-width:650px) { #transport { flex-wrap:wrap; } #status {max-width:95%;font-size:11px;} }
+@media(max-width:650px) { #transport { flex-wrap:wrap; } #clock {margin-left:0} #status {max-width:95%;font-size:11px;} }
 </style>
 <div id="stage">
   <div id="frame"><video id="v" muted playsinline preload="auto"></video><canvas id="decoded-frame" style="visibility:hidden;pointer-events:none" aria-hidden="true"></canvas><span id="coverage" style="position:absolute;top:8px;right:12px;background:#101216dd;padding:4px 8px"></span><canvas id="ink" aria-label="Annotation canvas"></canvas><textarea id="label" rows="1" aria-label="Annotation text"></textarea></div>
@@ -45,14 +48,15 @@ button:hover { background:#39404c; } button:focus-visible, input:focus-visible, 
     </div>
   </div>
 </div>
-<div id="scrob">
+<div id="timeline-rail"></div>
+<section id="scrob" aria-label="Timeline">
   <div id="transport">
     <button id="first" title="First frame (Home)">First</button><button id="back" title="Previous frame (←)">Back</button>
     <button id="play" title="Play / pause (Space)">Play</button><button id="fwd" title="Next frame (→)">Next</button><button id="last" title="Last frame (End)">Last</button>
     <span id="clock"></span><button id="save" style="width:auto;padding:0 8px;margin-left:12px" title="Ctrl+S">Save</button><button id="copy" style="width:auto;padding:0 8px">Save copy</button><span id="status"></span>
   </div>
   <canvas id="track"></canvas>
-</div>
+</section>
 <script>const TAKE = __DATA__; const MARKS = __MARKS__;</script>
 <script>
 // Video owns playback; source frame identities anchor annotations and channel events.
@@ -100,8 +104,12 @@ function layout() {
   if (h > stage.height) { h = stage.height; w = h * aspect; }
   const f = $('frame'); f.style.left = 64 + (available - w) / 2 + 'px'; f.style.top = (stage.height - h) / 2 + 'px'; f.style.width = w + 'px'; f.style.height = h + 'px';
   const dpr = devicePixelRatio || 1;
-  ink.width = Math.round(w * dpr); ink.height = Math.round(h * dpr);
-  track.width = Math.round(track.clientWidth * dpr); track.height = Math.round(track.clientHeight * dpr);
+  const inkWidth = Math.round(w * dpr), inkHeight = Math.round(h * dpr);
+  const trackWidth = Math.round(track.clientWidth * dpr), trackHeight = Math.round(track.clientHeight * dpr);
+  if (ink.width !== inkWidth) ink.width = inkWidth;
+  if (ink.height !== inkHeight) ink.height = inkHeight;
+  if (track.width !== trackWidth) track.width = trackWidth;
+  if (track.height !== trackHeight) track.height = trackHeight;
   draw();
 }
 
@@ -450,6 +458,18 @@ addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='discard'){c
 label.addEventListener('input',reportDirty);
 v.addEventListener('loadedmetadata', layout);
 addEventListener('resize', layout);
+const transport = $('transport');
+parent.frametapeSplitPane({
+  container:document.body, pane:$('scrob'), rail:$('timeline-rail'), axis:'y', name:'Timeline',
+  property:'--timeline-height', measure:transport, bindPointer,
+  limits:() => {
+    const max = Math.floor(document.body.clientHeight * .72);
+    return [Math.min(transport.offsetHeight + 44, max), max];
+  },
+});
+const stageResize = new ResizeObserver(layout);
+stageResize.observe($('stage'));
+stageResize.observe(track);
 $('status').textContent = HOST.saveMode==='draft'?'Local browser review · original file unchanged':'Annotations saved in recording';
 if (!N) { document.querySelectorAll('#toolbar button,#transport button').forEach((b) => b.disabled = true); ink.style.pointerEvents = 'none'; parent.postMessage({type:'frame',id:TAKE.id,frame:null},'*'); }
 layout(); if(!N)$('coverage').textContent='This recording contains channel events without video';

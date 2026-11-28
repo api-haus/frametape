@@ -34,19 +34,23 @@ export function annotationPointers(doc) {
     }
   }, true);
 
-  return function bind(surface, { start, move, finish: end }, { drawing = false } = {}) {
+  return function bind(surface, { start, move, finish: end }, { drawing = false, documentEvents = false } = {}) {
     if (drawing) drawingSurfaces.add(surface);
     const owns = event => active?.surface === surface && event.pointerId === active.id;
+    const events = documentEvents ? doc : surface;
     surface.addEventListener('pointerdown', event => {
       if (active || event.button !== 0 || blocked.has(event.pointerId)) return;
       active = { surface, id: event.pointerId, type: event.pointerType, finish: end };
       surface.setPointerCapture(event.pointerId);
       start(event);
     });
-    surface.addEventListener('pointermove', event => { if (owns(event)) move(event); });
-    surface.addEventListener('pointerup', event => { if (owns(event)) finish(event, false); });
-    for (const type of ['pointercancel', 'lostpointercapture']) {
-      surface.addEventListener(type, event => { if (owns(event)) finish(event, true); });
-    }
+    events.addEventListener('pointermove', event => {
+      if (!owns(event)) return;
+      if (documentEvents && !event.buttons) finish(event, true);
+      else move(event);
+    });
+    events.addEventListener('pointerup', event => { if (owns(event)) finish(event, false); });
+    events.addEventListener('pointercancel', event => { if (owns(event)) finish(event, true); });
+    surface.addEventListener('lostpointercapture', event => { if (owns(event)) finish(event, true); });
   };
 }
