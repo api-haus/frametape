@@ -16,7 +16,11 @@
   input, button { width: 100%; min-height: 44px; border-radius: 5px; padding: 10px 12px; font: inherit; }
   input { color: var(--text); background: var(--background); border: 1px solid var(--line); }
   button { border: 0; color: #17120a; background: var(--accent); font-weight: 700; cursor: pointer; }
-  #submit.icon-button { flex-direction: row; gap: 6px; }
+  #submit { flex-direction: row; gap: 8px; min-height: 3.25rem; padding: 12px 6px; border-radius: 7px; font-size: 1.0625rem; line-height: 1.25; white-space: normal; }
+  #submit span { font-size: inherit; }
+  #submit svg { width: 1.25rem; height: 1.25rem; }
+  @media (hover: hover) { #submit:enabled:hover { background: #ffc262; } }
+  #submit:enabled:active { background: #efa52e; }
   button:disabled { opacity: .6; cursor: wait; }
   input:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   #status { margin: 14px 0 0; font-size: 13px; }
