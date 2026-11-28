@@ -21,7 +21,7 @@ for(const [id,icon] of Object.entries({'open-file':'file','open-folder':'folder'
   iconButton(button,icon,button.textContent);
 }
 const main=document.querySelector('main');
-mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',property:'--library-width',bindPointer:annotationPointers(document),limits:()=>{
+const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',property:'--library-width',bindPointer:annotationPointers(document),limits:()=>{
   const width=main.clientWidth,max=Math.max(0,Math.min(Math.floor(width*(width<=680?.5:.64)),width-168));
   return [Math.min(132,max),max];
 }});
@@ -60,6 +60,7 @@ review.addEventListener('load',()=>{
   openRequest=null;
   $('open-state').hidden=true;
   if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
+  if(matchMedia('(max-width:680px)').matches)libraryPane.setCollapsed(true);
   if(play)review.contentWindow?.frametapeTogglePlayback?.();
 });
 async function refresh(){

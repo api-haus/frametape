@@ -20,7 +20,7 @@ const styles = `
 .pane-rail[data-collapsed=true] .pane-resizer { background:transparent; cursor:default; }
 .pane-rail[data-collapsed=true] .pane-resizer::after { display:none; }
 .pane-rail > .pane-lip { position:absolute; display:grid; place-items:center; padding:0; background:var(--panel); color:var(--fg); touch-action:manipulation; }
-.pane-rail > .pane-lip:hover { background:#39404c; }
+.pane-rail > .pane-lip:hover { background:var(--hover); }
 .pane-rail[data-axis=x] .pane-lip { right:0; top:50%; width:24px; height:44px; margin-top:-22px; border-radius:6px 0 0 6px; }
 .pane-rail[data-axis=y] .pane-lip { bottom:0; left:50%; width:44px; height:24px; margin-left:-22px; border-radius:6px 6px 0 0; }
 .pane-lip svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
@@ -83,7 +83,8 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   function save() {
     try { win.localStorage.setItem(storageKey, JSON.stringify({size:preferred, collapsed})); } catch {}
   }
-  function toggle() { collapsed = !collapsed; render(); save(); }
+  function setCollapsed(value) { collapsed = value; render(); }
+  function toggle() { setCollapsed(!collapsed); save(); }
   lip.addEventListener('click', toggle);
   separator.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -127,4 +128,5 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   observer.observe(container);
   if (measure) observer.observe(measure);
   render();
+  return {setCollapsed};
 }

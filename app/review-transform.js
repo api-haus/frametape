@@ -74,44 +74,59 @@ function transformed(mark,g,w,h) {
   const e=g.center[0]-a*x-c*y,f=g.center[1]-b*x-d*y;
   return {mark:'transform',matrix:pixelMatrix([a,b,c,d,e,f],1/w,1/h),shape:baseMark(mark)};
 }
-function controls(g, unit, height) {
+function controls(g, unit, width, height) {
   const [u,v]=axes(g);
   const box=(x,y)=>offset(g.center,u,x*g.w/2,v,y*g.h/2);
-  const top=box(0,-1), bottom=box(0,1);
-  const above=offset(top,u,0,v,-26*unit), below=offset(bottom,u,0,v,26*unit);
-  const flip=(above[1]<10*unit||above[1]>height-10*unit) && below[1]>=10*unit && below[1]<=height-10*unit;
-  return {box,pins:handles.map(([x,y])=>box(x,y)),anchor:flip?bottom:top,rotate:flip?below:above};
+  const candidates=[[0,-1],[0,1],[-1,0],[1,0]].map(([x,y])=>{
+    const anchor=box(x,y);
+    return {anchor,rotate:offset(anchor,u,x*28*unit,v,y*28*unit)};
+  });
+  const inset=12*unit;
+  const handle=candidates.find(({rotate:[x,y]})=>x>=inset&&x<=width-inset&&y>=inset&&y<=height-inset) || candidates[0];
+  return {box,pins:handles.map(([x,y])=>box(x,y)),...handle};
 }
 
-export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,commit,erase,redraw}) {
+const degrees = value => (value%360+540)%360-180;
+const valuesOf = g => ({x:g.center[0],y:g.center[1],w:g.w,h:g.h,angle:degrees(g.theta/radians)});
+const groups = [
+  ['Position',[['x','X','Center X in pixels'],['y','Y','Center Y in pixels']]],
+  ['Size',[['w','W','Width in pixels'],['h','H','Height in pixels']]],
+  ['Rotation',[['angle','Angle','Rotation in degrees']]],
+];
+
+export function mountTransform({ink,panel,iconButton,bindPointer,mediaSize,read,find,pick,commit,erase,pause,redraw,previewFrame}) {
   const doc=ink.ownerDocument, ctx=ink.getContext('2d');
   const fields={};
   let selection=null, gesture=null, enabled=false, lock=true;
   try { lock=doc.defaultView.localStorage.getItem('review-transform-uniform')!=='false'; } catch {}
-  for (const [key,name,description] of [['x','X','Center X in pixels'],['y','Y','Center Y in pixels'],['w','W','Width in pixels'],['h','H','Height in pixels'],['angle','Angle','Rotation in degrees']]) {
-    const label=doc.createElement('label'), input=doc.createElement('input');
-    label.textContent=name;
-    input.type='number';
-    input.step='any';
-    if (key==='w'||key==='h') input.min='1';
-    input.setAttribute('aria-label',description);
-    input.title=description;
-    input.addEventListener('change',()=>change(key,input.valueAsNumber));
-    input.addEventListener('keydown',event=>{if(event.key==='Enter')input.blur()});
-    label.append(input);
-    panel.append(label);
-    fields[key]=input;
-  }
   const ratio=doc.createElement('button');
   ratio.type='button';
-  panel.append(ratio);
+  ratio.id='transform-ratio';
+  ratio.setAttribute('aria-label','Lock aspect ratio');
+  const hint=doc.createElement('span'), empty=doc.createElement('span');
+  hint.id='transform-hint';
+  hint.textContent='Drag labels to adjust';
+  empty.className='transform-empty';
+  empty.textContent='Select a mark on the frame to transform it';
+  for (const [name,specs] of groups) {
+    const group=doc.createElement('div');
+    group.className='transform-group';
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label',name);
+    for (const [key,caption,description] of specs) {
+      if (key==='h') group.append(ratio);
+      addField(group,key,caption,description);
+    }
+    panel.append(group);
+  }
+  panel.append(hint,empty);
   ratio.onclick=()=>{
     lock=!lock;
     try { doc.defaultView.localStorage.setItem('review-transform-uniform',String(lock)); } catch {}
     updateRatio();
   };
   function updateRatio() {
-    iconButton(ratio,lock?'link':'unlink','Ratio','Lock aspect ratio (Shift temporarily reverses)');
+    iconButton(ratio,lock?'link':'unlink','Ratio','Lock aspect ratio (Shift reverses while resizing on canvas)');
     ratio.setAttribute('aria-pressed',String(lock));
   }
   updateRatio();
@@ -121,7 +136,7 @@ export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,co
     const mark=read(selection);
     if (!mark) return null;
     const [w,h]=mediaSize(),g=geometry(mark,w,h,ctx);
-    return g && {mark,g,w,h};
+    return g && {selection,mark,g,w,h};
   }
   const point = (event,w,h) => {
     const rect=ink.getBoundingClientRect();
@@ -129,8 +144,8 @@ export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,co
   };
   const unit = w => w / Math.max(ink.clientWidth,1);
   function target(active,p,kind) {
-    const {g,w,h}=active,scale=unit(w),grips=controls(g,scale,h);
-    const threshold=(kind==='touch'?14:9)*scale;
+    const {g,w,h}=active,scale=unit(w),grips=controls(g,scale,w,h);
+    const threshold=(kind==='touch'?16:9)*scale;
     if (magnitude(delta(p,grips.rotate))<=threshold) return 'rotate';
     let index=-1, closest=threshold;
     for (const [i,grip] of grips.pins.entries()) {
@@ -142,12 +157,10 @@ export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,co
     if (Math.abs(x)<=g.w/2 && Math.abs(y)<=g.h/2) return 'move';
     return null;
   }
-  function change(key,value) {
-    const active=selected();
-    if (!active||!Number.isFinite(value)||gesture) { refresh(); return; }
-    const {mark,g,w,h}=active,limit=Math.max(w,h)*16;
+  function adjusted({g:source,w,h},key,value) {
+    const g={...source,center:[...source.center]},limit=Math.max(w,h)*16;
     if (key==='x'||key==='y') g.center[key==='x'?0:1]=clamp(value,-limit,limit);
-    else if (key==='angle') g.theta=((value%360+540)%360-180)*radians;
+    else if (key==='angle') g.theta=degrees(value)*radians;
     else {
       const other=key==='w'?'h':'w', sized=clamp(value,1,limit);
       if (lock) {
@@ -156,16 +169,110 @@ export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,co
         g[key]*=factor;
       } else g[key]=sized;
     }
-    commit(selection,transformed(mark,g,w,h));
+    return g;
   }
+  function finish(canceled) {
+    const current=gesture;
+    gesture=null;
+    const next=current?.preview;
+    const initial=next&&valuesOf(current.g);
+    if (next&&!canceled&&selection===current.selection&&read(selection)===current.mark &&
+        Object.entries(valuesOf(next)).some(([key,value])=>Math.abs(value-initial[key])>1e-6)) {
+      commit(selection,transformed(current.mark,next,current.w,current.h));
+    } else redraw();
+  }
+  function addField(group,key,caption,description) {
+    const field=doc.createElement('div'), handle=doc.createElement('label');
+    const input=doc.createElement('input'), suffix=doc.createElement('span');
+    field.className='transform-field';
+    handle.className='transform-scrub';
+    input.id='transform-'+key;
+    input.type='number';
+    input.inputMode='decimal';
+    input.step='any';
+    if (key==='w'||key==='h') input.min='1';
+    input.setAttribute('aria-label',description);
+    handle.htmlFor=input.id;
+    handle.textContent=caption;
+    handle.title='Drag to adjust. Shift moves faster. Alt makes finer adjustments.';
+    suffix.textContent=key==='angle'?'°':'px';
+    suffix.setAttribute('aria-hidden','true');
+    field.append(handle,input,suffix);
+    group.append(field);
+    fields[key]=input;
+    function change(value) {
+      const active=selected();
+      if (!active||!Number.isFinite(value)||gesture) { refresh(); return; }
+      pause();
+      gesture={...active,preview:adjusted(active,key,value)};
+      finish(false);
+    }
+    let reverting=false;
+    input.addEventListener('change',()=>{ if (!reverting) change(input.valueAsNumber); });
+    input.addEventListener('blur',refresh);
+    input.addEventListener('keydown',event=>{
+      if (event.key==='Enter') input.blur();
+      if (event.key==='Escape') {
+        const g=selected()?.g;
+        reverting=true;
+        input.value=g?displayValue(valuesOf(g)[key]):'';
+        input.blur();
+        reverting=false;
+        event.preventDefault();
+      }
+    });
+    let start, scrubbed, previousX, amount;
+    function slide(event) {
+      const x=event.clientX;
+      if (!scrubbed) {
+        if (Math.abs(x-start)<(event.pointerType==='mouse'?3:6)) return;
+        doc.activeElement?.blur();
+        const active=selected();
+        if (!active||gesture) return;
+        pause();
+        gesture={...active,scrub:key,preview:null};
+        scrubbed=true;
+        amount=valuesOf(active.g)[key];
+        redraw();
+      }
+      if (gesture?.scrub!==key) return;
+      const speed=event.altKey ? .1 : event.shiftKey ? 10 : 1;
+      amount+=(x-previousX)*speed;
+      previousX=x;
+      const next=adjusted(gesture,key,amount);
+      // Keep the scrub responsive when reversing direction at a size or position limit.
+      if (key!=='angle') amount=valuesOf(next)[key];
+      gesture.preview=next;
+      previewFrame();
+    }
+    bindPointer(handle,{
+      start(event) {
+        start=previousX=event.clientX;
+        scrubbed=false;
+        event.preventDefault();
+      },
+      move:slide,
+      finish(event,canceled) {
+        if (gesture?.scrub!==key) return;
+        if (!canceled) slide(event);
+        finish(canceled);
+      },
+    },{documentEvents:true});
+    handle.addEventListener('click',event=>{
+      if (scrubbed) { scrubbed=false; event.preventDefault(); }
+    });
+  }
+  const displayValue=value=>String(Math.round(value*10)/10);
   function refresh() {
     panel.hidden=!enabled;
     if (!enabled) return;
     const current=selected(), g=gesture?.preview ?? current?.g;
-    const values=g ? {x:g.center[0],y:g.center[1],w:g.w,h:g.h,angle:((g.theta/radians%360+540)%360)-180} : {};
+    panel.toggleAttribute('data-selected',!!g);
+    const values=g ? valuesOf(g) : {};
     for (const [key,input] of Object.entries(fields)) {
       input.disabled=!g;
-      if (doc.activeElement!==input) input.value=g?String(Math.round(values[key]*10)/10):'';
+      input.parentElement.toggleAttribute('data-scrubbing',gesture?.scrub===key);
+      if (doc.activeElement!==input) input.value=g?displayValue(values[key]):'';
     }
     ratio.disabled=!g;
   }
@@ -183,7 +290,7 @@ export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,co
     refresh,
     get dragging() { return !!gesture; },
     preview(container,index) {
-      return gesture?.preview && selection[0]===container && selection[1]===index
+      return gesture?.preview && gesture.selection[0]===container && gesture.selection[1]===index
         ? transformed(gesture.mark,gesture.preview,gesture.w,gesture.h) : null;
     },
     start(event) {
@@ -222,38 +329,45 @@ export function mountTransform({ink,panel,iconButton,mediaSize,read,find,pick,co
       }
       gesture.preview=next;
     },
-    finish(canceled) {
-      const current=gesture;
-      gesture=null;
-      if (current?.preview&&!canceled) commit(selection,transformed(current.mark,current.preview,current.w,current.h));
-      else redraw();
-    },
+    finish,
     cursor(event) {
       const active=selected();
       if (!active) return 'default';
       const action=target(active,point(event,active.w,active.h),event.pointerType);
-      return action==='rotate'?'crosshair':action==='move'?'move':action===null?'default':
-        ['nwse-resize','ns-resize','nesw-resize','ew-resize','nwse-resize','ns-resize','nesw-resize','ew-resize'][action];
+      if (action==='rotate') return 'crosshair';
+      if (action==='move') return 'move';
+      if (action===null) return 'default';
+      const [x,y]=handles[action],[u,v]=axes(active.g);
+      const direction=offset([0,0],u,x,v,y);
+      const octant=Math.round(Math.atan2(direction[1],direction[0])/(Math.PI/4));
+      return ['ew-resize','nwse-resize','ns-resize','nesw-resize'][(octant+4)%4];
     },
     paint(canvasW,canvasH) {
       const current=selected();
       if (!current) return;
-      const {w,h}=current,g=gesture?.preview ?? current.g,grips=controls(g,unit(w),h);
+      const {w,h}=current,g=gesture?.preview ?? current.g,grips=controls(g,unit(w),w,h);
       const px=([x,y])=>[x*canvasW/w,y*canvasH/h], dpr=canvasW/Math.max(ink.clientWidth,1);
       ctx.save();
-      ctx.lineWidth=dpr;
-      ctx.strokeStyle='#ffb53d';ctx.fillStyle='#101216';
+      const outline='#c4dfea', shadow='#182124';
+      const stroke=()=>{
+        ctx.lineWidth=3*dpr;ctx.strokeStyle=shadow;ctx.stroke();
+        ctx.lineWidth=dpr;ctx.strokeStyle=outline;ctx.stroke();
+      };
       ctx.beginPath();
       for (const [index,corner] of [[-1,-1],[1,-1],[1,1],[-1,1]].entries()) {
         ctx[index?'lineTo':'moveTo'](...px(grips.box(...corner)));
       }
-      ctx.closePath();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(...px(grips.anchor));ctx.lineTo(...px(grips.rotate));ctx.stroke();
+      ctx.closePath();stroke();
+      ctx.beginPath();ctx.moveTo(...px(grips.anchor));ctx.lineTo(...px(grips.rotate));stroke();
+      ctx.fillStyle=outline;
+      ctx.strokeStyle=shadow;
       for (const grip of grips.pins) {
-        const [x,y]=px(grip), size=8*dpr;
+        const [x,y]=px(grip), size=7*dpr;
         ctx.fillRect(x-size/2,y-size/2,size,size);ctx.strokeRect(x-size/2,y-size/2,size,size);
       }
-      ctx.beginPath();ctx.arc(...px(grips.rotate),4*dpr,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.arc(...px(grips.rotate),5*dpr,0,Math.PI*2);ctx.fill();ctx.stroke();
+      const [x,y]=px(g.center), radius=4*dpr;
+      ctx.beginPath();ctx.moveTo(x-radius,y);ctx.lineTo(x+radius,y);ctx.moveTo(x,y-radius);ctx.lineTo(x,y+radius);stroke();
       ctx.restore();
     },
   };
