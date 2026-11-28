@@ -28,10 +28,10 @@ capture remain unverified; Linux/NVIDIA is the exercised hardware path.
 
 ## Reviewer usability
 
-The live check of reviewer controls at revision `00bd2ee` verified matching catalog, icons and
-Transform modules. HTTPS returned the sign-in page, and the live browser smoke opened a
-recording, switched menus and played and paused from the grouped controls. All 12 workspace
-tests passed.
+The portal runs `a54468f`, which includes the recording-list and clipboard changes from
+`ea6f73a`. The closeout matched the running binary and served sign-in and catalog assets to
+the checkout. Chromium verified live link copying, File and View menus, and grouped playback
+after the catalog update. All 12 workspace tests passed.
 
 ### Controls
 
@@ -45,6 +45,8 @@ tests passed.
 - **View** contains **Frame data** and **Refresh recordings**. **File** contains export and the
   available file, sharing and account actions. On the portal, **Ctrl+C** or **Command+C** copies
   the open recording's link. Text selections and text fields keep their normal copy behavior.
+- The passkey button has a 52 CSS px minimum height, 17 CSS px label, and 20 CSS px key icon
+  to the left of the label. Hover, press, and keyboard focus each have visible feedback.
 - Drag the sidebar or timeline divider to resize its pane. A small chevron tab hides or restores
   each pane. A focused divider also accepts arrow keys for resizing and **Enter** to toggle.
   Manual pane preferences persist in the browser. Opening a recording on a narrow screen
@@ -74,7 +76,8 @@ CHROME=google-chrome tools/bench-player/browser.py play docs/evidence/browser-in
 | --- | --- | --- |
 | Cold open | Delay the review response by 500 ms. Select the first row and press Space while the catalog still has focus. Verify drawable pixels and advancing playback. Repeat on the next row and on a direct take link. | Before the fix, the early key went to the catalog and the player stayed paused. After the fix, it played without a click inside the viewer. A check that waited for video readiness missed the original failure. |
 | History and badges | Use recordings whose capture and edit dates sort in opposite orders. Open one from the list and another by URL. Draw, save, undo and save again. | Portal and standalone Chromium showed the newest capture first. New changed to Opened on review and survived reload. Saving marks changed the row to Annotated, and clearing them restored Opened. |
-| Copy link | Open a portal take. Copy from the editor and catalog by keyboard and from File. Select text in search and use the ordinary copy shortcut. | Chromium copied the matching take URL using both modifiers and the File action. Search copied the selected text. |
+| Copy link | Open a portal take. Copy from the editor and catalog by keyboard and from File. Select text in search and use the ordinary copy shortcut. | Chromium copied the matching take URL using both modifiers and the File action. Search copied the selected text. Copy still worked in the installed editor when a second open failed while the first iframe was loading. |
+| Passkey button | Open the portal signed out. After the key appears, check the computed button height, label size, and icon alignment. Hover, press and move away before releasing, then use Tab to reach the button on a fresh load. | Live Chromium at 1180 and 320 CSS px verified a one-line 17 CSS px label, 52 CSS px button, key on the left, hover and press feedback, and a visible Tab focus ring. |
 | Stylus sampling | Supply coalesced pen events and attempt a second touch stroke during pen contact. | Chromium persisted all six points in the probe stroke and ignored the palm input. Physical iPad 120 Hz remains unverified. Barrel double-tap and squeeze are native Apple APIs. |
 | Pane controls | Drag the sidebar across the player frame and grow the timeline using touch. Collapse and reopen both panes. Reload and switch takes, then scrub and draw. | Chromium passed server and standalone checks at desktop, tablet and narrow sizes. The live portal also passed collapse and reveal on the first recording. |
 | Pen width | Change a preset and simulate Pencil hover with a two-finger pinch. Draw a stroke with the new width. | The server and standalone Chromium probes verified the size picker and hover gesture. The server saved a stroke with the adjusted width. |
@@ -94,14 +97,22 @@ transport buttons. The later capture shows File and View, a grouped player, and 
 fields arranged as position, linked size and rotation. The 430×790 CSS px server capture shows
 File above the touch playback layout.
 
-Physical iPad Pencil input, Scribble and sustained 120 Hz sampling remain unverified.
-The web reviewer receives stylus pointer events. Apple Pencil barrel double-tap and squeeze
-are native Apple APIs.
+The passkey captures compare `54ebffc` and `a54468f` using the live signed-out page at
+1180×820 CSS px with device scale 1. The shared toolbar styles had set the label to
+10 CSS px and the button to 36 CSS px. The updated page overrides those sizes for the
+passkey button. At 320 CSS px, 12 CSS px of horizontal padding on each side wrapped the
+label. Reducing that padding to 6 CSS px kept the label on one line in Chromium. The
+320×620 CSS px capture shows the result. Apple and Carbon guided touch sizing and feedback.
+
+Physical iPad Pencil input, Scribble, sustained 120 Hz sampling, and the updated button on
+iPad Safari remain unverified. The web reviewer receives stylus pointer events. Apple Pencil
+barrel double-tap and squeeze are native Apple APIs.
 
 The local CDP scripts and test receipts sit under `.agents/scratch/menubar`,
-`.agents/scratch/transform-ux` and `.agents/scratch/editor-tools`. Use the checked-in
-standalone playback instrument after changing how a recording opens or how transport is
-mounted. It drives file selection and waits for the recorded playback completion marker.
+`.agents/scratch/transform-ux`, `.agents/scratch/editor-tools`, `.agents/scratch/library-status`,
+and `.agents/scratch/passkey-sizing`. Use the checked-in standalone playback instrument after
+changing how a recording opens or how transport is mounted. It drives file selection and waits
+for the recorded playback completion marker.
 
 ## Reproduce inspection
 
@@ -126,6 +137,11 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 - [Desktop reviewer with the menus and grouped player](reviewer-controls-after.png)
 - [Touch reviewer with the File menu open](reviewer-controls-phone.png)
 - [Recording states in the portal](reviewer-recording-states.png)
+- [Passkey button before resizing](passkey-button-before.png)
+- [Passkey button after resizing](passkey-button-after.png)
+- [Passkey button at 320 CSS px](passkey-button-narrow.png)
+- [Apple button guidelines](https://developer.apple.com/design/human-interface-guidelines/buttons)
+- [Carbon button specifications](https://www.carbondesignsystem.com/building-blocks/core/components/button/specifications)
 - [Standalone playback instrument](../../tools/bench-player/browser.py)
 - [Photoshop Free Transform reference](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html)
 - [Missing-frame screenshot](missing-frame.png)
