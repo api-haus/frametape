@@ -425,7 +425,8 @@ $('copy').onclick=exportCopy;
 addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='export')exportCopy()});
 $('first').onclick = () => seek(0); $('last').onclick = () => seek(N - 1);
 $('back').onclick = () => player?.step(-1); $('fwd').onclick = () => player?.step(1);
-$('play').onclick = () => setPlaying(!playing);
+const togglePlayback = () => setPlaying(!playing);
+$('play').onclick = togglePlayback;
 function shortcut(e) {
   if (!N || e.defaultPrevented || e.isComposing || editing || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   const k = e.key, mod = (e.ctrlKey || e.metaKey) && !e.altKey;
@@ -434,7 +435,7 @@ function shortcut(e) {
   else if (mod && k.toLowerCase() === 's') { HOST.saveMode==='draft'?exportCopy():save(); e.preventDefault(); }
   else if (e.ctrlKey || e.metaKey || e.altKey || editingGesture()) return;
   else if (k === ' ' && !e.target.closest?.('button:not(.take), a')) {
-    if (!e.repeat) setPlaying(!playing);
+    if (!e.repeat) togglePlayback();
     e.preventDefault();
   }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { player?.step((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); e.preventDefault(); }
@@ -442,6 +443,7 @@ function shortcut(e) {
   else if ((k === 'Delete' || k === 'Backspace') && sel >= 0) { snapshot(); doc.containers.splice(sel, 1); sel = -1; changed(); e.preventDefault(); }
 }
 window.frametapeShortcut = shortcut;
+window.frametapeTogglePlayback = togglePlayback;
 addEventListener('keydown', shortcut);
 addEventListener('beforeunload', e => { if (dirty || editing || editingGesture()) e.preventDefault(); });
 addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='discard'){clearTimeout(changed.timer);dirty=false;editing=drag=moving=grab=null}});

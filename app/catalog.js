@@ -14,14 +14,16 @@ if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open
 let selected=null,openRequest,eventRequest,timer,dirty=false,eventFrame=null;
 const library=mountLibrary(host,open);
 async function open(id){
-  const status=$('open-state'),focused=document.activeElement;
-  openRequest?.abort();
-  const request=new AbortController();openRequest=request;
+  const status=$('open-state');
+  openRequest?.controller.abort();
+  const request={controller:new AbortController(),focused:document.activeElement,play:false,installed:false};
+  openRequest=request;
+  const {signal}=request.controller;
   status.textContent='Preparing recording…';status.hidden=false;
   library.showError('');
   try{
-    const html=await host.reviewHTML(id,request.signal);
-    if(request.signal.aborted)return;
+    const html=await host.reviewHTML(id,signal);
+    if(signal.aborted)return;
     if(!leave()){host.selectedId=selected;return;}
     eventRequest?.abort();clearTimeout(timer);timer=null;eventFrame=null;
     selected=id;
@@ -29,14 +31,22 @@ async function open(id){
     $('empty').style.display='none';review.style.display='block';$('download').disabled=false;$('share').disabled=false;
     $('toggle').disabled=false;
     review.srcdoc=html;
-    if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
+    request.installed=true;
     const url=new URL(location.href);url.searchParams.set('take',id);history.replaceState(null,'',url);
   }catch(e){
-    if(!request.signal.aborted)library.showError('Cannot open recording: '+e.message);
+    if(!signal.aborted)library.showError('Cannot open recording: '+e.message);
   }finally{
-    if(openRequest===request){openRequest=null;status.hidden=true;}
+    if(!request.installed&&openRequest===request){openRequest=null;status.hidden=true;}
   }
 }
+review.addEventListener('load',()=>{
+  if(!openRequest?.installed)return;
+  const {focused,play}=openRequest;
+  openRequest=null;
+  $('open-state').hidden=true;
+  if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
+  if(play)review.contentWindow?.frametapeTogglePlayback?.();
+});
 async function refresh(){
   const first=host.selectedId;
   const pending=first&&first!==selected?open(first):null;
@@ -56,7 +66,14 @@ addEventListener('message',event=>{
   if(details.open)refreshEvents(!event.data.playing);
 });
 addEventListener('keydown',event=>{
-  if(event.target===document.body||event.target.closest?.('.take[aria-current="true"]'))review.contentWindow?.frametapeShortcut?.(event);
+  const target=event.target,inViewer=target===document.body||target===review;
+  if(openRequest&&(inViewer||target===openRequest.focused)&&event.key===' '&&!event.defaultPrevented&&
+    !event.isComposing&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!target.closest?.('input, textarea, select, [contenteditable]')){
+    event.preventDefault();
+    if(!event.repeat)openRequest.play=!openRequest.play;
+  }else if(inViewer||target.closest?.('.take[aria-current="true"]')){
+    review.contentWindow?.frametapeShortcut?.(event);
+  }
 });
 function refreshEvents(cancel=false){
   if(cancel)eventRequest?.abort();
