@@ -1,4 +1,5 @@
 const styles = `
+.pane-rail[hidden] { display:none; }
 .pane-rail { position:relative; z-index:3; background:var(--line); -webkit-user-select:none; user-select:none; }
 .pane-rail[data-axis=x] { width:8px; }
 .pane-rail[data-axis=y] { height:8px; }
@@ -32,20 +33,19 @@ const styles = `
 .pane-resizer:focus-visible, .pane-lip:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 `;
 
-// The host supplies the layout bounds in CSS pixels. This control owns the size and collapsed state.
+// The host supplies dock participation and bounds. This control owns dock size preferences.
 export function mountSplitPane({container, pane, rail, axis, name, property, limits, measure, bindPointer,
-  reverseX = false, initiallyCollapsed = () => false, onCollapse}) {
+  reverseX = false, mode, toggle}) {
   const doc = container.ownerDocument, win = doc.defaultView;
   const getAxis = typeof axis === 'function' ? axis : () => axis;
-  const isCollapsed = () => collapsed ?? initiallyCollapsed();
   const storageKey = 'frametape-pane:' + pane.id;
   const preferred = {};
-  let collapsed, size = 0, drag = null;
+  let legacyCollapsed, size = 0, drag = null;
   try {
     const saved = JSON.parse(win.localStorage.getItem(storageKey));
     if (Number.isFinite(saved?.size)) preferred[getAxis()] = saved.size;
     for (const key of ['x','y']) if (Number.isFinite(saved?.sizes?.[key])) preferred[key] = saved.sizes[key];
-    if (typeof saved?.collapsed === 'boolean') collapsed = saved.collapsed;
+    if (typeof saved?.collapsed === 'boolean') legacyCollapsed = saved.collapsed;
   } catch {}
 
   if (!doc.getElementById('pane-rail-style')) {
@@ -71,15 +71,10 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   rail.append(separator, lip);
 
   function render() {
-    const axis = getAxis(), closed = isCollapsed(), dimension = axis === 'x' ? 'width' : 'height';
+    const axis = getAxis(), state = mode(), closed = state !== 'open', dimension = axis === 'x' ? 'width' : 'height';
     rail.dataset.axis = axis;
     rail.dataset.collapsed = closed;
-    if (pane.hidden !== closed) {
-      const moveFocus = closed && pane.contains(doc.activeElement);
-      pane.hidden = closed;
-      onCollapse?.(closed);
-      if (moveFocus) lip.focus();
-    }
+    rail.hidden = state === 'floating';
     if (preferred[axis] === undefined && !closed) container.style.removeProperty(property);
     const [min, max] = limits(axis);
     size = closed ? 0 : Math.round(Math.min(max, Math.max(min, preferred[axis] ?? pane.getBoundingClientRect()[dimension])));
@@ -93,11 +88,11 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
     lip.setAttribute('aria-label', lip.title);
   }
   function save() {
-    try { win.localStorage.setItem(storageKey, JSON.stringify({sizes:preferred, collapsed})); } catch {}
+    try { win.localStorage.setItem(storageKey, JSON.stringify({sizes:preferred, collapsed:legacyCollapsed})); } catch {}
   }
-  function setCollapsed(value) { collapsed = value; render(); }
-  function toggle() { setCollapsed(!isCollapsed()); save(); }
-  lip.addEventListener('click', toggle);
+  const isCollapsed = () => mode() !== 'open';
+  const toggleDock = () => toggle(!isCollapsed());
+  lip.addEventListener('click', toggleDock);
   let touchPressed = false;
   bindPointer(lip, {
     start() { touchPressed = true; },
@@ -112,14 +107,14 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
         doc.elementFromPoint(touch.clientX, touch.clientY) !== lip) return;
     event.preventDefault();
     lip.focus({preventScroll:true});
-    toggle();
+    toggleDock();
   }, {passive:false});
   separator.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key;
     const step = event.shiftKey ? 48 : 16;
     if (key === 'Enter' || key === 'Home') {
-      if (key === 'Enter' || !isCollapsed()) toggle();
+      if (key === 'Enter' || !isCollapsed()) toggleDock();
     } else {
       const axis = getAxis(), [min, max] = limits(axis);
       const grow = axis === 'x' ? (reverseX ? 'ArrowLeft' : 'ArrowRight') : 'ArrowUp';
@@ -128,7 +123,7 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
       else if (key === grow) preferred[axis] = Math.min(max, size + step);
       else if (key === shrink) preferred[axis] = Math.max(min, size - step);
       else return;
-      collapsed = false;
+      if (isCollapsed()) toggle(false);
       render();
       save();
     }
@@ -158,6 +153,9 @@ export function mountSplitPane({container, pane, rail, axis, name, property, lim
   const observer = new win.ResizeObserver(render);
   observer.observe(container);
   if (measure) observer.observe(measure);
-  render();
-  return {setCollapsed, toggle, refresh:render};
+  return {
+    refresh:render,
+    get legacyCollapsed() { return legacyCollapsed; },
+    reset() { delete preferred.x; delete preferred.y; legacyCollapsed = undefined; },
+  };
 }

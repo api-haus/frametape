@@ -3,6 +3,8 @@ import {DecodedFrames} from './decoded-frames.js';
 import {mountLibrary} from './library.js';
 import {annotationPointers} from './annotation-pointer.js';
 import {mountSplitPane} from './split-pane.js';
+import {createPaneWorkspace} from './pane-workspace.js';
+import {mountWindowMenu} from './window-menu.js';
 import {iconButton} from './review-icons.js';
 import {mountBrushSize} from './review-brush-size.js';
 import {mountPerformance} from './review-performance.js';
@@ -21,7 +23,7 @@ window.frametapeAnnotationPointers=annotationPointers;
 window.frametapeSplitPane=mountSplitPane;
 window.frametapePerformance=({take,readEvents,...view})=>mountPerformance({...view,data:performanceData(take,readEvents)});
 window.frametapeEditorTools={...transforms,...objects,iconButton,mountBrushSize};
-for(const trigger of document.querySelectorAll('#commands > button')){
+for(const trigger of document.querySelectorAll('#commands > button:not(#window-menu-button)')){
   const menu=$(trigger.getAttribute('popovertarget'));
   const actions=()=>[...menu.querySelectorAll('button:enabled:not([hidden])')];
   trigger.setAttribute('aria-expanded','false');
@@ -57,13 +59,48 @@ function dismissCommands(){
   const menu=$('commands').querySelector(':popover-open');
   if(!menu)return false;
   menu.hidePopover();
+  if(menu.id==='window-menu')$('window-menu-button').focus({preventScroll:true});
   return true;
 }
 const main=document.querySelector('main');
-const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',property:'--library-width',bindPointer:annotationPointers(document),limits:()=>{
-  const width=main.clientWidth,max=Math.max(0,Math.min(Math.floor(width*(width<=680?.5:.64)),width-168));
-  return [Math.min(132,max),max];
-}});
+const workspace=window.frametapeWorkspace=createPaneWorkspace(()=>window.localStorage,[
+  ['library','Recordings','Library',[404,500]],
+  ['picture','Picture','Editor',[820,520]],
+  ['tools','Annotation tools','Editor',[240,430]],
+  ['elements','Elements','Editor',[340,380]],
+  ['properties','Properties','Editor',[350,485]],
+  ['timeline','Timeline','Review',[720,230]],
+  ['performance','Performance','Review',[720,540]],
+  ['timing','Frame timing','Review',[440,560]],
+],['frametape-pane:library','frametape-pane:objects','frametape-pane:scrob','frametape-window:review-view']);
+mountWindowMenu({menu:$('window-menu'),trigger:$('window-menu-button'),workspace});
+const narrow=matchMedia('(max-width:680px)');
+let takeLoaded=false;
+narrow.addEventListener('change',workspace.refresh);
+workspace.attach('library',{element:$('library-slot'),bounds:main,
+  defaultMinimized:()=>libraryPane.legacyCollapsed ?? (takeLoaded && narrow.matches)});
+const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',
+  property:'--library-width',bindPointer:annotationPointers(document),
+  mode:()=>workspace.isDocked('library') && workspace.isVisible('library') ? 'open' : workspace.isFloating('library') ? 'floating' : 'closed',
+  toggle:closed=>workspace.act('library',closed?'minimize':'show',false),
+  limits:()=>{
+    const width=main.clientWidth,max=Math.max(0,Math.min(Math.floor(width*(width<=680?.5:.64)),width-168));
+    return [Math.min(132,max),max];
+  },
+});
+workspace.subscribe(()=>{
+  const maximum=workspace.maximum();
+  main.toggleAttribute('data-editor-max',maximum!==null && maximum!=='library');
+  $('library-rail').inert=maximum!==null;
+  review.inert=maximum==='library';
+  libraryPane.refresh();
+},libraryPane.reset);
+main.addEventListener('panehidden',()=>{
+  const rail=$('library-rail');
+  const target=rail.hidden || rail.inert ? $('window-menu-button') : rail.querySelector('.pane-lip');
+  target?.focus({preventScroll:true});
+});
+workspace.refresh();
 if(host.saveMode==='draft'){document.querySelector('#empty p').textContent='Open local .ftape files to play and annotate. Drafts save automatically in this browser.';$('download').textContent='Export .ftape';}
 let selected=null,openRequest,installedRequest;
 const library=mountLibrary(host,open);
@@ -113,7 +150,8 @@ review.addEventListener('load',()=>{
   review.contentWindow.addEventListener('keydown',copyLinkShortcut);
   if(!openRequest){
     if(document.activeElement===focused&&!focused.matches('input, select, textarea'))review.focus();
-    if(matchMedia('(max-width:680px)').matches)libraryPane.setCollapsed(true);
+    takeLoaded=true;
+    workspace.refresh();
   }
   if(play)review.contentWindow?.frametapeTogglePlayback?.();
 });

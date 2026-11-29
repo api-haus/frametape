@@ -1,12 +1,13 @@
-body[data-review-view=performance] {
+body[data-review-dock=performance] {
   --review-default-height:min(384px,46dvh);
 }
 #review-views { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:5px 9px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
-#review-views[hidden], #track[hidden], #perf-overview[hidden], #perf-detail[hidden] { display:none }
+#review-views[hidden] { display:none }
 #review-views #perf-inspect { margin-inline-start:auto }
 #perf-overview { flex:1; overflow:auto; padding:10px 12px 14px; font-variant-numeric:tabular-nums }
+#timing-pane { grid-area:performance; }
 #perf-detail {
-  grid-area:performance;
+  flex:1;
   min-width:0;
   min-height:0;
   overflow:auto;
@@ -16,8 +17,8 @@ body[data-review-view=performance] {
   border-inline-start:1px solid var(--line);
   font-variant-numeric:tabular-nums;
 }
-#stage:has(#perf-detail:not([hidden])) {
-  grid-template:"values values performance rail objects" auto "tools picture performance rail objects" minmax(0,1fr) / 66px minmax(0,1fr) clamp(270px,36%,460px) auto min(var(--objects-size,224px),24%);
+#stage:has(> #timing-pane[data-placement=docked]:not([hidden])) {
+  grid-template:"values values performance rail objects" auto "tools picture performance rail objects" minmax(0,1fr) / var(--tools-width,66px) minmax(0,1fr) clamp(270px,36%,460px) auto min(var(--objects-size,224px),24%);
 }
 .perf-heading,.perf-range,.perf-stats,.perf-key,.perf-nearby { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
 .perf-heading { justify-content:space-between }
@@ -108,16 +109,19 @@ body[data-review-view=performance] {
 [data-review-view=performance] #playback-controls button.icon-button { padding-block-start:var(--action-travel); }
 [data-review-view=performance] #transport { padding-bottom:8px }
 @media(max-width:760px) {
-  #stage:has(#perf-detail:not([hidden])) {
-    grid-template:"tools values" auto "tools picture" minmax(76px,1fr) "performance performance" minmax(0,46%) / 62px minmax(0,1fr);
+  #stage:has(> #timing-pane[data-placement=docked]:not([hidden])) {
+    grid-template:"values values rail objects" auto "tools picture rail objects" minmax(54px,1fr)
+      "performance performance performance performance" minmax(0,46%) / var(--tools-width,62px) minmax(0,1fr) auto var(--objects-size,0px);
   }
-  #stage:has(#perf-detail:not([hidden])) :is(#objects,#object-rail) { display:none }
   #perf-detail { border-inline-start:0; border-top:1px solid var(--line) }
 }
-@media(max-width:520px) {
-  #stage:has(#perf-detail:not([hidden])) {
-    grid-template:"tools" auto "values" auto "picture" minmax(62px,1fr) "performance" minmax(0,50%) / minmax(0,1fr);
+@media(max-width:520px) and (min-height:410px) {
+  #stage:has(> #timing-pane[data-placement=docked]:not([hidden])) {
+    grid-template:"tools" auto "values" auto "picture" minmax(40px,1fr) "performance" minmax(0,40%)
+      "rail" auto "objects" minmax(0,min(32%,var(--objects-size,0px))) / minmax(0,1fr);
   }
+}
+@media(max-width:520px) {
   .perf-rank { grid-template-columns:minmax(0,1fr) }
   #perf-overview { padding-inline:8px }
 }

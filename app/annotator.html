@@ -7,8 +7,11 @@
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
 body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,var(--review-default-height,min(150px,26dvh))); }
-#stage { grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / 66px minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
-#surface { grid-area:picture; position:relative; min-height:0; background:var(--canvas); }
+#stage { grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / var(--tools-width,66px) minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
+#picture-pane { grid-area:picture; }
+#surface { position:relative; flex:1; min-height:0; overflow:hidden; background:var(--canvas); }
+#tools-pane { grid-area:tools; }
+#stage:not(:has(> #tools-pane[data-placement=docked]:not([hidden]))) { --tools-width:0px; }
 #transform-home { grid-area:values; }
 #transform-values { position:relative; display:grid; grid-template-columns:auto auto auto minmax(0,1fr); gap:7px 12px; align-items:center; padding:6px 8px; background:var(--panel); border-bottom:1px solid var(--line); }
 #transform-values[hidden], #transform-values[data-selected] .transform-empty { display:none; }
@@ -47,7 +50,7 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 .brush-size-fields input[type=range] { min-width:0; flex:1; }
 .brush-size-fields input[type=number] { width:6.5ch; min-width:0; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; padding:4px; }
 .brush-preview { position:absolute; transform:translate(-50%,-50%); width:var(--brush-diameter); height:var(--brush-diameter); outline:1px solid white; box-shadow:0 0 0 2px #000a; border-radius:50%; pointer-events:none; }
-#tools-panel { grid-area:tools; display:flex; flex-direction:column; gap:5px; min-width:0; min-height:0; overflow:hidden auto; background:var(--panel); border-inline-end:1px solid var(--line); padding:5px; scrollbar-width:thin; }
+#tools-panel { flex:1; display:flex; flex-direction:column; gap:5px; min-width:0; min-height:0; overflow:hidden auto; background:var(--panel); border-inline-end:1px solid var(--line); padding:5px; scrollbar-width:thin; }
 #object-rail { grid-area:rail; }
 #object-rail[data-axis=y] .pane-lip { top:0; bottom:auto; left:auto; right:4px; margin-left:0; border-radius:0 0 6px 6px; }
 #object-rail[data-axis=y] .pane-resizer::after { left:auto; right:58px; }
@@ -55,11 +58,11 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 #objects[hidden], #objects [hidden] { display:none; }
 .object-heading { display:flex; align-items:center; justify-content:space-between; min-width:0; padding:2px 5px 2px 8px; }
 .object-heading h2 { margin:0; min-width:0; font-size:12px; font-weight:650; }
-#objects > .object-heading, #object-inspector-head { min-height:calc(var(--field-height) + 4px); background:var(--control); border-bottom:1px solid var(--line); }
+#element-pane > .object-heading, #object-inspector-head { min-height:calc(var(--field-height) + 4px); background:var(--control); border-bottom:1px solid var(--line); }
 #objects .object-action { min-height:var(--field-height); min-width:var(--field-height); padding:0; border-color:transparent; background:transparent; color:var(--dim); }
 #objects .object-action:hover, #objects .object-action:focus-visible { color:var(--fg); background:var(--hover); }
 .object-action span { display:none; }
-#object-list-panel { display:flex; flex-direction:column; flex:none; min-height:0; max-height:min(35%,144px); background:var(--bg); border-bottom:3px solid var(--line); }
+#object-list-panel { display:flex; flex-direction:column; flex:1; min-height:0; background:var(--bg); border-bottom:3px solid var(--line); }
 #object-list { min-height:0; overflow:auto; margin:0; padding:0; list-style:none; scrollbar-width:thin; }
 #object-list button { flex-direction:row; justify-content:flex-start; width:100%; min-height:var(--field-height); gap:6px; padding:1px 8px; border:0; border-radius:0; background:transparent; text-align:start; }
 #object-list button:hover { background:var(--hover); }
@@ -69,7 +72,7 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 #object-list button[aria-pressed=true] svg { color:var(--accent); }
 #object-list button::after { content:''; flex:none; width:8px; height:8px; margin-inline-start:auto; border-radius:2px; border:1px solid #fff4; background:var(--object-ink); }
 #object-list button span { font-size:12px; overflow:hidden; text-overflow:ellipsis; }
-#object-inspector { min-width:0; min-height:0; overflow:auto; padding-bottom:7px; scroll-padding-block:30px 15px; scrollbar-width:thin; }
+#object-inspector { flex:1; min-width:0; min-height:0; overflow:auto; padding-bottom:7px; scroll-padding-block:30px 15px; scrollbar-width:thin; }
 #object-inspector-head { position:sticky; top:0; z-index:1; min-height:calc(var(--field-height) + 4px); }
 #selected-object { padding:5px 8px 0; }
 #object-properties { display:grid; gap:7px; }
@@ -97,7 +100,10 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 .object-field:has(textarea) { grid-template-columns:minmax(0,1fr); }
 .object-field textarea { resize:vertical; user-select:text; -webkit-user-select:text; }
 .object-empty { margin:0; padding:3px 8px 7px; color:var(--dim); font-size:12px; }
-#objects:has(#object-list-empty:not([hidden])) #object-inspector { display:none; }
+#element-pane[data-placement=docked] { flex:none; max-height:min(44%,172px); }
+#element-pane[data-placement=docked]:not(:has(+ #properties-pane[data-placement=docked]:not([hidden]))) { flex:1; max-height:none; }
+#properties-pane { flex:1; }
+#properties-pane[data-placement=docked] { border-top:3px solid var(--line); }
 #object-inspector .object-empty { padding-top:6px; }
 #object-transform { margin-top:7px; border-top:1px solid var(--line); }
 #object-transform summary { display:list-item; min-height:var(--field-height); padding-block:3px; color:var(--dim); font-size:11px; font-weight:650; cursor:pointer; }
@@ -127,7 +133,9 @@ button:disabled { opacity:.45; cursor:default; }
 button { background:var(--control); color:var(--fg); border:1px solid var(--line); border-radius:4px; font:inherit; cursor:pointer; }
 #timeline-rail { grid-row:2; }
 #scrob { grid-row:3; min-height:0; display:flex; flex-direction:column; background:var(--panel); overflow:auto; }
-#scrob[hidden] { display:none; }
+#scrob[data-collapsed] > :is(#transport,#review-views) { display:none; }
+#timeline-pane, #performance-pane { flex:1; }
+#timeline-pane { background:var(--panel); }
 #transport { display:flex; flex:none; gap:6px; align-items:center; padding:4px 8px; background:var(--chrome); border-bottom:1px solid var(--line); }
 #playback-controls { display:flex; flex:none; overflow:hidden; background:var(--control); border:1px solid var(--line); border-radius:5px; }
 #playback-controls button.icon-button { position:relative; min-width:34px; min-height:30px; padding:0; border:0; border-radius:0; background:transparent; }
@@ -143,11 +151,12 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
 @media(max-width:700px) { #transform-hint { display:none; } }
 @media(max-width:520px) and (min-height:410px) {
   #stage { grid-template:"tools" auto "values" auto "picture" minmax(0,1fr) "rail" auto "objects" minmax(0,var(--objects-size,min(46%,272px))) / minmax(0,1fr); }
-  #objects { display:grid; grid-template: "heading heading" auto "list inspector" minmax(0,1fr) / minmax(82px,33%) minmax(0,1fr); }
-  #objects > .object-heading { grid-area:heading; border-bottom:1px solid var(--line); }
-  #object-list-panel { grid-area:list; max-height:none; border-bottom:0; border-inline-end:1px solid var(--line); }
-  #objects:has(#object-list-empty:not([hidden])) #object-list-panel { grid-area:2/1/3/-1; border-inline-end:0; }
-  #object-inspector { grid-area:inspector; }
+  #objects { display:grid; grid-template: "list inspector" minmax(0,1fr) / minmax(82px,33%) minmax(0,1fr); }
+  #element-pane[data-placement=docked] { grid-area:list; max-height:none; }
+  #object-list-panel { border-bottom:0; }
+  #properties-pane[data-placement=docked] { grid-area:inspector; border-top:0; border-inline-start:1px solid var(--line); }
+  #objects:not(:has(> #properties-pane[data-placement=docked]:not([hidden]))) #element-pane { grid-column:1/-1; }
+  #objects:not(:has(> #element-pane[data-placement=docked]:not([hidden]))) #properties-pane { grid-column:1/-1; }
   #tools-panel { flex-direction:row; gap:4px; padding:3px 4px; border-inline-end:0; border-bottom:1px solid var(--line); }
   #toolbar { flex:1; flex-direction:row; flex-wrap:wrap; gap:2px; }
   #toolbar input[type=color] { width:28px; }
@@ -187,6 +196,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
 /* __REVIEW_PERFORMANCE__ */
 </style>
 <div id="stage">
+  <section id="tools-pane">
   <div id="tools-panel">
     <div id="toolbar" role="group" aria-label="Annotation tools"></div>
     <div id="history" role="group" aria-label="Annotation history">
@@ -194,14 +204,18 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
       <button id="redo" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" title="Redo (Ctrl/⌘+Shift+Z)" disabled>Redo</button>
     </div>
   </div>
+  </section>
   <div id="transform-home"><div id="transform-values" role="group" aria-label="Transform values" hidden></div></div>
+  <section id="picture-pane">
   <div id="surface">
     <div id="frame"><video id="v" muted playsinline preload="auto"></video><canvas id="decoded-frame" style="visibility:hidden;pointer-events:none" aria-hidden="true"></canvas><span id="coverage"></span><canvas id="ink" aria-label="Annotation canvas"></canvas></div>
     <div id="label-editor" hidden><textarea id="label" rows="1" aria-label="Annotation text" placeholder="Handwrite or type"></textarea><button id="label-done" type="button">Done</button></div>
   </div>
-  <aside id="perf-detail" aria-label="Frame timing" hidden></aside>
+  </section>
+  <section id="timing-pane" hidden><aside id="perf-detail"></aside></section>
   <div id="object-rail"></div>
-  <aside id="objects" aria-label="Elements and properties" hidden>
+  <div id="objects">
+    <section id="element-pane">
     <header class="object-heading">
       <h2 id="objects-heading">Elements</h2>
     </header>
@@ -209,6 +223,8 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
       <ul id="object-list" aria-label="Elements on this frame"></ul>
       <p class="object-empty" id="object-list-empty">No elements on this frame.</p>
     </section>
+    </section>
+    <section id="properties-pane">
     <section id="object-inspector" aria-labelledby="properties-heading">
       <header id="object-inspector-head" class="object-heading">
         <h2 id="properties-heading">Properties</h2>
@@ -220,7 +236,8 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
         <details id="object-transform" open><summary title="Position, size and rotation">Transform</summary></details>
       </div>
     </section>
-  </aside>
+    </section>
+  </div>
 </div>
 <div id="timeline-rail"></div>
 <section id="scrob" aria-label="Review pane">
@@ -239,8 +256,8 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
     <button id="view-performance" class="review-action" type="button" aria-pressed="false" aria-controls="perf-overview">Performance</button>
     <button id="perf-inspect" class="review-action" type="button" aria-controls="perf-detail" hidden>Inspect frame</button>
   </nav>
-  <canvas id="track"></canvas>
-  <section id="perf-overview" aria-label="Performance" hidden></section>
+  <section id="timeline-pane"><canvas id="track"></canvas></section>
+  <section id="performance-pane" hidden><div id="perf-overview"></div></section>
 </section>
 <script>const TAKE = __DATA__; const MARKS = __MARKS__;</script>
 <script>
@@ -716,40 +733,60 @@ const properties=mountMarkProperties({
   },
 });
 function drawObjects() {
-  if (objects.hidden) return;
+  if (outlinerPanes.every(workspace.isMinimized)) return;
   const entries=[];
   for (let c=doc.containers.length-1;c>=0;c--) {
     const container=doc.containers[c];
     if (!covers(grab?.i===c ? grab.range : container,cur)) continue;
     for (let m=container.marks.length-1;m>=0;m--) entries.push({key:c+':'+m,mark:container.marks[m]});
   }
+  const availability = $('object-list-empty').hidden;
   outliner.render(entries,selection?.join(':'));
+  if (availability !== $('object-list-empty').hidden && workspace.isDocked('properties') &&
+      !workspace.isMinimized('properties') && !workspace.isExplicitlyShown('properties')) workspace.refresh();
   const mark = selection ? readMark(selection) : null;
   $('selected-object').hidden = !mark;
   $('properties-empty').hidden = !!mark;
   properties.render(mark);
 }
+const workspace=parent.frametapeWorkspace;
 const portrait=matchMedia('(max-width:520px) and (min-height:410px)');
-const docked=matchMedia('(min-width:760px)');
+const wide=matchMedia('(min-width:760px)');
+const outlinerPanes=['elements','properties'];
+const inDock=id=>workspace.isDocked(id) && workspace.isVisible(id);
+const attachPane=(id,element,options)=>workspace.attach(id,{element:$(element),...options});
+let lastOutliner=outlinerPanes;
+const defaultOutliner=()=>elementsPane.legacyCollapsed ?? !wide.matches;
+const attachments=[
+  attachPane('picture','picture-pane'),
+  attachPane('tools','tools-pane'),
+  attachPane('elements','element-pane',{defaultMinimized:defaultOutliner}),
+  attachPane('properties','properties-pane',{defaultMinimized:defaultOutliner,
+    dockVisible:()=>workspace.isExplicitlyShown('properties') || $('object-list-empty').hidden}),
+];
 const elementsPane=parent.frametapeSplitPane({
   container:stage, pane:objects, rail:objectRail, axis:()=>portrait.matches ? 'y' : 'x', reverseX:true,
-  name:'Elements', property:'--objects-size', initiallyCollapsed:()=>!docked.matches, bindPointer,
+  name:'Elements and properties', property:'--objects-size', bindPointer,
+  mode:()=>outlinerPanes.some(inDock)?'open':outlinerPanes.some(workspace.isFloating)?'floating':'closed',
+  toggle:closed=>{
+    if (closed) lastOutliner=outlinerPanes.filter(id=>workspace.isDocked(id) && !workspace.isMinimized(id));
+    for (const pane of lastOutliner) workspace.act(pane,closed?'minimize':'show',false);
+  },
   limits:axis=>{
     const vertical=axis==='y';
     const max=Math.floor(vertical ? stage.clientHeight*.6 : stage.clientWidth*.54);
     return [Math.min(vertical ? 124 : 192,max),max];
   },
-  onCollapse:closed=>{
-    (closed ? transformHome : transformDetails).append(transformValues);
-    transform.setInspector(!closed);
-    drawObjects();
-  },
 });
-portrait.addEventListener('change',elementsPane.refresh);
-docked.addEventListener('change',elementsPane.refresh);
+portrait.addEventListener('change',workspace.refresh);
+wide.addEventListener('change',workspace.refresh);
 objects.addEventListener('keydown', event=>{
-  if (event.key==='Escape' && !event.defaultPrevented && !editingGesture() &&
-      !event.target.closest?.('input, textarea, select')) elementsPane.toggle();
+  const pane=event.target.closest('[data-workspace-pane]');
+  if (pane && event.key==='Escape' && !event.defaultPrevented && !editingGesture() &&
+      !event.target.closest('input, textarea, select')) {
+    workspace.act(pane.dataset.workspacePane,pane.dataset.placement==='maximized'?'restore':'minimize');
+    event.preventDefault();
+  }
 });
 transform.setActive(tool==='transform');
 
@@ -833,42 +870,100 @@ addEventListener('keydown', shortcut);
 addEventListener('beforeunload', e => { if (dirty || editing || editingGesture()) { void window.frametapeFlush(); e.preventDefault(); } });
 v.addEventListener('loadedmetadata', layout);
 addEventListener('resize', layout);
-const transport = $('transport');
+const transport=$('transport'), views=$('review-views'), reviewPanel=$('scrob');
+const hasPerformance=!!(N && parent.frametapePerformance && HOST.events);
+const reviewViewKey='frametape-window:review-view';
+let reviewTab='timeline';
+try { if (hasPerformance && localStorage.getItem(reviewViewKey)==='performance') reviewTab='performance'; } catch {}
+function selectView(id) {
+  reviewTab=id;
+  try { localStorage.setItem(reviewViewKey,id); } catch {}
+}
+function dockTab() {
+  if (workspace.isDocked(reviewTab)) return reviewTab;
+  return reviewTab==='performance'?'timeline':hasPerformance?'performance':'timeline';
+}
+attachments.push(attachPane('timeline','timeline-pane',{
+  defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
+  dockVisible:()=>dockTab()==='timeline',onShow:()=>selectView('timeline'),
+}));
+if (hasPerformance) {
+  attachments.push(attachPane('performance','performance-pane',{
+    defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
+    dockVisible:()=>dockTab()==='performance',onShow:()=>selectView('performance'),
+  }),attachPane('timing','timing-pane',{
+    defaultMinimized:()=>true,dockVisible:()=>reviewTab==='performance',
+    onShow:()=>{if (workspace.isDocked('timing')) selectView('performance');},
+  }));
+  views.hidden=false;
+  $('view-timeline').onclick=()=>workspace.act('timeline','show',false);
+  $('view-performance').onclick=()=>workspace.act('performance','show',false);
+  $('perf-inspect').onclick=()=>workspace.act('timing',workspace.isVisible('timing')?'minimize':'show',false);
+}
 const reviewPane=parent.frametapeSplitPane({
-  container:document.body, pane:$('scrob'), rail:$('timeline-rail'), axis:'y', name:'Timeline',
+  container:document.body, pane:reviewPanel, rail:$('timeline-rail'), axis:'y', name:'Timeline',
   property:'--timeline-height', measure:transport, bindPointer,
+  mode:()=>inDock(dockTab())?'open':'closed',
+  toggle:closed=>workspace.act(dockTab(),closed?'minimize':'show',false),
   limits:() => {
     const max = Math.floor(document.body.clientHeight * .72);
-    const controls=transport.offsetHeight+$('review-views').offsetHeight;
-    const min=document.body.dataset.reviewView==='performance'
+    const controls=transport.offsetHeight+views.offsetHeight;
+    const min=dockTab()==='performance'
       ? Math.max(controls+60,Math.min(335,Math.floor(document.body.clientHeight*.42)))
       : controls+(document.body.clientHeight<380 ? 26 : 44);
     return [Math.min(min,max),max];
   },
 });
-if (N && parent.frametapePerformance && HOST.events) {
-  $('review-views').hidden=false;
-  const selectView = showPerformance => {
-    if (showPerformance && !performanceView) {
+function paintWorkspace() {
+  const maximized=workspace.maximum()!==null;
+  for (const element of [transport,views,objectRail,$('timeline-rail')]) element.inert=maximized;
+  const inspector=workspace.isVisible('properties');
+  if (transformValues.parentElement!==(inspector?transformDetails:transformHome)) {
+    (inspector ? transformDetails : transformHome).append(transformValues);
+    transform.setInspector(inspector);
+  }
+  elementsPane.refresh();
+  reviewPanel.toggleAttribute('data-collapsed',!inDock(dockTab()));
+  document.body.dataset.reviewView=reviewTab;
+  document.body.dataset.reviewDock=dockTab();
+  if (hasPerformance) {
+    const overview=workspace.isVisible('performance'), detail=workspace.isVisible('timing');
+    $('view-timeline').setAttribute('aria-pressed',reviewTab==='timeline');
+    $('view-performance').setAttribute('aria-pressed',reviewTab==='performance');
+    $('perf-inspect').hidden=reviewTab!=='performance' && !overview;
+    $('perf-inspect').setAttribute('aria-expanded',detail);
+    $('perf-inspect').textContent=detail?'Close frame detail':'Inspect frame';
+    if ((overview || detail) && !performanceView) {
       performanceView=parent.frametapePerformance({
-        overview:$('perf-overview'),detail:$('perf-detail'),inspectButton:$('perf-inspect'),
+        overview:$('perf-overview'),detail:$('perf-detail'),showDetail:()=>workspace.act('timing','show',false),
         take:TAKE,readEvents:options=>HOST.events(TAKE.id,options),seek,bindPointer,
       });
       performanceView.position(cur);
       performanceView.playback(playing);
     }
-    document.body.dataset.reviewView=showPerformance?'performance':'timeline';
-    $('view-timeline').setAttribute('aria-pressed',!showPerformance);
-    $('view-performance').setAttribute('aria-pressed',showPerformance);
-    track.hidden=showPerformance;
-    performanceView?.setActive(showPerformance);
-    reviewPane.refresh();
-    layout();
-  };
-  $('view-timeline').onclick=()=>selectView(false);
-  $('view-performance').onclick=()=>selectView(true);
+    performanceView?.setActive(overview || detail,detail);
+  }
   reviewPane.refresh();
+  drawObjects();
 }
+const unsubscribeWorkspace=workspace.subscribe(paintWorkspace,()=>{
+  elementsPane.reset();
+  reviewPane.reset();
+  lastOutliner=outlinerPanes;
+  reviewTab='timeline';
+});
+addEventListener('pagehide',()=>{
+  unsubscribeWorkspace();
+  for (const detach of attachments) detach();
+  workspace.refresh();
+});
+addEventListener('panehidden',event=>{
+  const id=event.target.dataset.workspacePane;
+  const rail=outlinerPanes.includes(id)?objectRail:['timeline','performance'].includes(id)?$('timeline-rail'):null;
+  const target=rail && !rail.hidden && !rail.inert ? rail.querySelector('.pane-lip') : parent.document.getElementById('window-menu-button');
+  target.focus({preventScroll:true});
+});
+workspace.refresh();
 const stageResize = new ResizeObserver(layout);
 stageResize.observe($('surface'));
 stageResize.observe(track);

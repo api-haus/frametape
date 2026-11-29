@@ -6,7 +6,7 @@
 <style>
 /* __REVIEW_THEME__ */
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 system-ui,sans-serif;height:100dvh;display:grid;grid-template-rows:32px 1fr;overflow:hidden}
-header { display:flex; align-items:center; gap:12px; padding:0 12px; background:var(--chrome); border-bottom:1px solid var(--line); }
+body > header { display:flex; align-items:center; gap:12px; padding:0 12px; background:var(--chrome); border-bottom:1px solid var(--line); }
 h1 { margin:0; font-size:14px; font-weight:650; letter-spacing:-.02em; }
 #commands { display:flex; align-items:center; gap:2px; }
 #commands > button { min-height:26px; padding:0 8px; background:transparent; border-color:transparent; border-radius:3px; }
@@ -23,7 +23,7 @@ h1 { margin:0; font-size:14px; font-weight:650; letter-spacing:-.02em; }
 @media(any-pointer:coarse) { body { grid-template-rows:36px 1fr; } #commands > button { min-height:32px; padding-inline:12px; } .command-menu button { min-height:40px; } }
 @media(max-width:400px) { #count { display:none; } #command-status { margin-inline-start:auto; } }
 
-main{--library-default:270px;display:grid;grid-template-columns:var(--library-width,var(--library-default)) auto minmax(0,1fr);min-height:0}aside{background:var(--panel);overflow:auto}#library{grid-column:1;grid-row:1;container-type:inline-size;overflow-x:hidden}#library-rail{grid-column:2;grid-row:1}#controls{padding:9px 10px;position:sticky;top:0;background:var(--panel);z-index:1;border-bottom:1px solid var(--line)}label{display:block;font-size:12px;color:var(--dim);margin-bottom:3px}input,select,button{font:inherit;color:var(--fg);background:var(--control);border:1px solid var(--line);border-radius:4px;padding:5px 8px}input,select{border-color:var(--edge)}input{width:100%;margin-bottom:8px;background:var(--bg)}select{width:100%}button{cursor:pointer}button:not(:disabled):hover{background:var(--hover)}button:disabled,button[aria-disabled=true]{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}*{scrollbar-width:thin}
+main{--library-default:270px;display:grid;grid-template-columns:var(--library-width,var(--library-default)) auto minmax(0,1fr);min-height:0}aside{background:var(--panel);overflow:auto}#library-slot{grid-column:1;grid-row:1}#library{flex:1;min-height:0;container-type:inline-size;overflow-x:hidden}#library-rail{grid-column:2;grid-row:1}#controls{padding:9px 10px;position:sticky;top:0;background:var(--panel);z-index:1;border-bottom:1px solid var(--line)}label{display:block;font-size:12px;color:var(--dim);margin-bottom:3px}input,select,button{font:inherit;color:var(--fg);background:var(--control);border:1px solid var(--line);border-radius:4px;padding:5px 8px}input,select{border-color:var(--edge)}input{width:100%;margin-bottom:8px;background:var(--bg)}select{width:100%}button{cursor:pointer}button:not(:disabled):hover{background:var(--hover)}button:disabled,button[aria-disabled=true]{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}*{scrollbar-width:thin}
 #recordings{--take-height:71px;overflow-anchor:none;padding:0;margin:0;list-style:none}.take{display:grid;grid-template-columns:74px minmax(0,1fr);gap:9px;align-items:center;text-align:left;width:100%;height:var(--take-height);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:8px 10px}.take[aria-current=true]{background:var(--selected-sheen);box-shadow:inset 1px 0 var(--accent)}.take[aria-current=true]:hover{background:var(--selected-hover)}.take img{width:74px;height:44px;object-fit:contain;background:var(--bg);border-radius:3px}.take strong,.take small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.take strong{display:block;font-size:12px;font-weight:600}.take small{display:block;color:var(--dim);margin-top:1px;font-size:11px;font-variant-numeric:tabular-nums}#recordings .parked{position:absolute;top:0;left:-10000px}#viewer{grid-column:3;grid-row:1;min-width:0;position:relative}iframe{width:100%;height:100%;border:0;display:none}#empty{height:100%;display:grid;place-content:center;padding:40px;max-width:65ch;margin:auto}#empty h2{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 12px}#empty p{color:var(--dim);margin:0;max-width:48ch}#notice{color:var(--dim);font-size:12px;margin:8px 0 0}#notice:empty{display:none}@media(max-width:1150px){main{--library-default:230px}}@media(max-width:680px){main{--library-default:min(170px,38vw)}#empty{padding:20px}#empty h2{font-size:18px}}
 @container(max-width:195px){#recordings{--take-height:128px}.take{grid-template-columns:minmax(0,1fr);padding:10px}.take img{width:100%;height:56px}#controls{padding:10px}}
 .take-status { display:flex; align-items:center; gap:5px; color:var(--dim); font-size:11px; font-weight:600; }
@@ -34,6 +34,28 @@ main{--library-default:270px;display:grid;grid-template-columns:var(--library-wi
 .take-status[data-state=annotated] { color:var(--annotated); }
 .take-status[data-state=annotated]::before { border-radius:1px; background:currentColor; }
 #library-rail[data-dragging] + #viewer iframe{pointer-events:none}
+main[data-editor-max] { grid-template-columns:0 0 minmax(0,1fr); }
+main[data-editor-max] > :is(#library-slot,#library-rail) { visibility:hidden; }
+#window-menu { width:var(--window-width); max-height:none; overflow:visible; }
+#window-menu input { min-height:30px; margin:0 0 3px; }
+#window-menu button { min-height:29px; }
+#reset-layout { margin-bottom:3px; }
+.window-list { max-height:max(90px,calc(100dvh - var(--menu-y) - 83px)); overflow:auto; border-top:1px solid var(--line); }
+.window-list h2 { margin:8px 8px 2px; font-size:11px; color:var(--dim); font-weight:650; }
+.window-list p { margin:8px; color:var(--dim); }
+.window-list button { display:grid; grid-template-columns:minmax(0,1fr) auto 6px; gap:5px; align-items:center; }
+.window-list button[aria-expanded=true] { background:var(--selected); }
+.window-list button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.window-list small { color:var(--dim); font-size:10px; }
+.window-list button:enabled::after { content:''; width:4px; height:4px; border:solid currentColor; border-width:1px 1px 0 0; transform:rotate(45deg); }
+.window-submenu { position:fixed; width:var(--submenu-width); padding:4px; border:1px solid var(--line);
+  border-radius:4px; background:var(--panel); box-shadow:0 5px 16px #0005; max-height:calc(100dvh - 12px); overflow:auto; }
+@media(any-pointer:coarse) {
+  #window-menu button { min-height:40px; }
+  #window-menu input { font-size:16px; }
+}
+@media(max-width:380px) { body > header { gap:5px; padding-inline:6px; } #commands > button { padding-inline:7px; } }
+
 </style>
 <style>#open-state{position:absolute;inset:8px auto auto 12px;z-index:2;margin:0;padding:5px 8px;background:var(--panel);border:1px solid var(--line);border-radius:4px}</style>
 <header>
@@ -51,15 +73,24 @@ main{--library-default:270px;display:grid;grid-template-columns:var(--library-wi
     <div id="view-menu" class="command-menu" role="group" aria-labelledby="view-menu-button" popover>
       <button id="refresh" type="button">Refresh recordings</button>
     </div>
+    <button id="window-menu-button" type="button" popovertarget="window-menu" aria-expanded="false">Window</button>
+    <div id="window-menu" class="command-menu" role="group" aria-labelledby="window-menu-button" popover>
+      <input id="window-search" type="search" aria-label="Find a pane" placeholder="Find a pane…" autofocus>
+      <button id="reset-layout" type="button">Reset Layout</button>
+      <div class="window-list"></div>
+      <div id="pane-actions" class="window-submenu" role="group" hidden></div>
+    </div>
   </nav>
   <span id="count">Recordings</span>
   <span id="command-status" role="status"></span>
 </header>
 <main>
+  <section id="library-slot" aria-label="Recordings">
   <aside id="library" aria-label="Recording library">
     <div id="controls"><label for="search">Find recordings</label><input id="search" type="search" placeholder="Name, annotation, channel…"><label for="sort">Sort recordings</label><select id="sort"><option value="new">Newest recording</option><option value="modified">Recently modified</option><option value="old">Oldest recording</option><option value="name">Name</option><option value="duration">Longest first</option><option value="size">Largest first</option></select><p id="notice" role="status"></p><p id="uploads" role="status" hidden></p></div>
     <ul id="recordings"></ul>
   </aside>
+  </section>
   <div id="library-rail"></div>
   <section id="viewer" aria-label="Recording review"><div id="empty"><h2>Open a recording</h2><p>Review original frames and add annotations. Changes save automatically.</p></div><p id="open-state" role="status" hidden></p><iframe id="review" title="Frame annotation editor"></iframe></section>
 </main>
