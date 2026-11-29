@@ -2,8 +2,26 @@ import {percentile, summarizeRange} from './performance-data.js';
 
 const TARGET_MS = 1000 / 60;
 const HOST_THREAD = 'Host callback thread';
+const SPAN_PREVIEW = 10;
+const COMPOUND_LIMIT = 5;
 const text = value => String(value).replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const ms = value => value == null ? 'Unavailable' : value.toFixed(2)+' ms';
+
+function distributeFolds(counts, available, folds=counts.map(()=>0)) {
+  for (; available>0; available--) {
+    let best = -1, largest = SPAN_PREVIEW;
+    for (const [index,count] of counts.entries()) {
+      const remaining = count-folds[index]*SPAN_PREVIEW;
+      if (remaining>largest) {
+        largest = remaining;
+        best = index;
+      }
+    }
+    if (best===-1) break;
+    folds[best]++;
+  }
+  return folds;
+}
 
 export function mountPerformance({overview,detail,inspectButton,data,seek,bindPointer}) {
   const doc = overview.ownerDocument, win = doc.defaultView;
@@ -231,24 +249,62 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     }
   });
 
-  const group = (id,label,body) => `<details class="perf-group" data-group="${id}"${groups.has(id)?' open':''}><summary>${label}</summary>${body}</details>`;
-  const reading = (label, value) => `<p>${label}<span class="perf-value">${value}</span></p>`;
+  const group = (id,label,body,compound=false) => `<details class="perf-group${compound?' perf-compound':''}" data-group="${id}"${groups.has(id)?' open':''}><summary>${label}</summary>${body}</details>`;
+  const reading = (label, value) => `<p class="perf-reading">${label}<span class="perf-value">${value}</span></p>`;
   const list = entries => '<ul>'+entries.map(value=>'<li>'+value+'</li>').join('')+'</ul>';
 
-  function cpuDetail(frame) {
+  function spanRows(id, entries, duration, rows, budget, selected) {
+    if (!budget || entries.length<=SPAN_PREVIEW) return rows(entries);
+    const ranked = entries.map((entry,index)=>({entry,index,ms:duration(entry)}))
+      .sort((a,b)=>Number(b.entry===selected)-Number(a.entry===selected) || b.ms-a.ms);
+    const threshold = ranked[Number(ranked[0].entry===selected)].ms/2;
+    const limit = Math.min(SPAN_PREVIEW,entries.length-2);
+    let count = Math.min(limit,Math.max(SPAN_PREVIEW/2,Math.ceil((entries.length-SPAN_PREVIEW)/budget)));
+    while (count<limit && ranked[count].ms>=threshold) count++;
+
+    const visible = new Set();
+    let islands = 1, fit = 0;
+    for (const {index} of ranked.slice(0,count)) {
+      const before = index>0 && !visible.has(index-1);
+      const after = index+1<entries.length && !visible.has(index+1);
+      islands += Number(before)+Number(after)-1;
+      visible.add(index);
+      if (islands<=budget) fit = visible.size;
+    }
+    if (!fit) return rows(entries);
+    for (const {index} of ranked.slice(fit,count)) visible.delete(index);
+
+    const streaks = [];
+    for (let start=0; start<entries.length;) {
+      const shown = visible.has(start);
+      let end = start+1;
+      while (end<entries.length && visible.has(end)===shown) end++;
+      const keep = !shown && end===start+1 && fit<SPAN_PREVIEW;
+      if (keep) fit++;
+      streaks.push({spans:entries.slice(start,end),folded:!shown&&!keep});
+      start = end;
+    }
+    const hidden = streaks.filter(streak=>streak.folded).map(streak=>streak.spans.length);
+    const next = distributeFolds(hidden,budget-hidden.length);
+    let island = 0;
+    return streaks.map(({spans,folded})=>{
+      if (!folded) return rows(spans);
+      const child = `${id}-${island+1}`;
+      const total = spans.reduce((sum,span)=>sum+duration(span),0);
+      return group(child,`Compound (${spans.length}) <span class="perf-value" title="Sum of hidden span durations">${ms(total)}</span>`,
+        spanRows(child,spans,duration,rows,next[island++]),true);
+    }).join('');
+  }
+
+  function cpuDetail(frame, encode, other, [encodeFolds,otherFolds]) {
     const cpu = frame.cpu;
     if (!cpu) return group('cpu','CPU threads',`<p>CPU timing ${loaded?'unsampled on this frame.':loadError?'unavailable.':'loading…'}</p>`);
-    const phases = [...cpu.phases];
-    const named = name=>cpu.phases.get(name);
     const phaseRows = entries=>entries.map(([name,value])=>reading(text(name),ms(value)+' elapsed')).join('');
-    const graph = named('graph/record');
-    const encode = phases.filter(([name])=>name.startsWith('encode/')).map(([name,value])=>
-      [name==='encode/custom'?'Custom encoding':name.slice(7)+' encoding',value]).sort((a,b)=>b[1]-a[1]);
-    const other = phases.filter(([name])=>name!=='graph/record'&&!(encode.length&&graph!=null&&name.startsWith('encode/')));
-    const extraEncode = encode.length>2 ? group('encoding','More encoding phases ('+(encode.length-2)+')',phaseRows(encode.slice(2))) : '';
+    const graph = cpu.phases.get('graph/record');
+    const phaseDuration = ([,value])=>value;
     const graphRows = graph == null ? '' : group('graph','Graph recording <span class="perf-value">'+ms(graph)+' elapsed</span>',
-      phaseRows(encode.slice(0,2))+extraEncode);
-    const otherRows = other.length ? group('phases','Recorded phases',phaseRows(other)) : '';
+      spanRows('encoding-compound',encode,phaseDuration,phaseRows,encodeFolds));
+    const otherRows = other.length ? group('phases','Recorded phases',spanRows('phases-compound',other,phaseDuration,phaseRows,otherFolds)) : '';
     const body = (cpu.elapsed==null?'':reading('Callback elapsed',ms(cpu.elapsed))) +
       (cpu.offCpu==null?'':reading('Off-CPU remainder',ms(cpu.offCpu))) +
       graphRows + otherRows + '<small>CPU stack and scheduler intervals unavailable.</small>';
@@ -256,7 +312,7 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     return group('cpu','CPU · Host process',group('host',HOST_THREAD+' <span class="perf-value">'+measure+'</span>',body));
   }
 
-  function gpuDetail(frame) {
+  function gpuDetail(frame, folds) {
     const gpu = frame.gpu;
     if (!gpu) return group('gpu','GPU passes',`<p>GPU ${loaded?'unsampled on this frame.':loadError?'timing unavailable.':'timing loading…'}</p>`+
       (selectedPass ? `<p>${text(selectedPass)} selected</p>` : ''));
@@ -272,9 +328,6 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     const selectedIndex = selected?.index ?? -1;
     const picked = selected?.pass;
     const intervals = extent != null;
-    const ranked = [...numbered].sort((a,b)=>b.pass.duration-a.pass.duration);
-    const shown = new Set(ranked.slice(0,4).map(({index})=>index));
-    if (selectedIndex>=0) shown.add(selectedIndex);
     const rows = entries=>entries.map(({pass,index,occurrence})=>{
       const span = intervals && extent>0 ?
         `<i class="perf-span" aria-hidden="true"><i style="left:${(pass.begin-origin)/extent*100}%;width:${pass.duration/extent*100}%"></i></i>` : '<i></i>';
@@ -286,10 +339,10 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
         <small>Before · ${text(passes[selectedIndex-1]?.name??'Start of timed passes')}<br>After · ${text(passes[selectedIndex+1]?.name??'End of timed passes')}</small>` :
         '<p>Pass timing offsets unavailable.</p>')+'</div>' : selectedPass ?
         `<p>${text(selectedPass)} · unsampled on this frame</p>` : '';
-    const order = intervals ? numbered : ranked;
     const summary = intervals ? '0 ms · First timed pass <span class="perf-value">'+ms(extent)+' · GPU clock</span>' : 'Recorded duration';
-    return group('gpu','GPU passes',`<p>${summary}</p>`+witness+rows(order.filter(({index})=>shown.has(index)))+
-      (order.length>shown.size?group('all-passes','More passes ('+(order.length-shown.size)+')',rows(order.filter(({index})=>!shown.has(index)))):''));
+    const order = intervals ? numbered : numbered.sort((a,b)=>b.pass.duration-a.pass.duration);
+    return group('gpu','GPU passes',`<p>${summary}</p>`+witness+
+      spanRows('gpu-compound',order,({pass})=>pass.duration,rows,folds,selected));
   }
 
   function contextDetail() {
@@ -309,16 +362,28 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     inspectButton.setAttribute('aria-expanded',!detail.hidden);
     inspectButton.textContent = inspecting ? 'Close frame detail' : 'Inspect frame';
     if (detail.hidden) return;
+    // A selection or frame update can replace the DOM before its toggle event arrives.
+    for (const item of detail.querySelectorAll('.perf-compound')) rememberOpen(item);
     const row = frames[current], focused = detail.contains(doc.activeElement) ? doc.activeElement : null;
     const focusGroup = focused?.closest('[data-group]')?.dataset.group;
     const selected = focused?.hasAttribute('data-pass');
     const nearby = [current-1,current,current+1].filter(index=>frames[index]).map(index=>
       `<button type="button" class="review-action" data-frame="${index}" aria-pressed="${index===current}">${index} · ${ms(frames[index].interval)}</button>`).join('');
+    const phases = [...(row.cpu?.phases ?? [])];
+    const hasGraph = row.cpu?.phases.has('graph/record');
+    const encode = hasGraph ? phases.filter(([name])=>name.startsWith('encode/')).map(([name,value])=>
+      [name==='encode/custom'?'Custom encoding':name.slice(7)+' encoding',value]).sort((a,b)=>b[1]-a[1]) : [];
+    const other = phases.filter(([name])=>name!=='graph/record'&&!(hasGraph&&name.startsWith('encode/')));
+    const counts = [encode.length, other.length, row.gpu?.passes.length??0];
+    // An interior top span can leave a compound on either side.
+    const minimum = [1,2,row.gpu?.extent!=null || selectedPass!=null ? 2 : 1]
+      .map((folds,index)=>counts[index]>SPAN_PREVIEW ? folds : 0);
+    const folds = distributeFolds(counts,COMPOUND_LIMIT-minimum.reduce((sum,folds)=>sum+folds,0),minimum);
     const scroll = detail.scrollTop;
     detail.innerHTML = `<header class="perf-detail-head"><div class="perf-heading">
       <h2>Frame ${current} · ${ms(row.interval)} interval</h2><small>${(row.at/1000).toFixed(3)} s · source time</small></div>
       <div class="perf-nearby" aria-label="Neighboring frame intervals">${nearby}</div></header>`+
-      cpuDetail(row)+gpuDetail(row)+contextDetail();
+      cpuDetail(row,encode,other,folds)+gpuDetail(row,folds[2])+contextDetail();
     detail.scrollTop = scroll;
     const target = selected ? detail.querySelector('.perf-lane[aria-pressed=true]') ?? detail.querySelector('[data-group=gpu] > summary')
       : focused?.hasAttribute('data-frame') ? detail.querySelector('[data-frame][aria-pressed=true]')
@@ -326,11 +391,14 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     if (focused && !target) inspectButton.focus({preventScroll:true});
     else target?.focus({preventScroll:true});
   }
+  function rememberOpen(item) {
+    if (item.open) groups.add(item.dataset.group);
+    else groups.delete(item.dataset.group);
+  }
   detail.addEventListener('toggle',event=>{
     const item=event.target;
     if (!detail.contains(item) || !item.dataset.group) return;
-    if (item.open) groups.add(item.dataset.group);
-    else groups.delete(item.dataset.group);
+    rememberOpen(item);
   },true);
   detail.addEventListener('click',event=>{
     const row = event.target.closest('button');

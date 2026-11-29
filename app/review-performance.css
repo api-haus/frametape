@@ -53,11 +53,15 @@ body[data-review-view=performance] {
 .perf-nearby { margin-top:5px; gap:8px 5px }
 .perf-group { border-bottom:1px solid var(--line); padding:6px 0 }
 .perf-group .perf-group { margin-inline-start:10px; border-bottom:0 }
+.perf-group .perf-compound { margin-inline-start:0; padding-block-end:0 }
+.perf-compound > summary { margin-block-end:4px }
 .perf-group summary,.perf-rank summary { cursor:pointer; overflow-wrap:anywhere }
 .perf-group summary { font-weight:630 }
 .perf-group p { margin:4px 0; overflow-wrap:anywhere }
 .perf-group ul { padding-inline-start:17px; overflow-wrap:anywhere }
 .perf-value { float:inline-end; margin-inline-start:6px; font-weight:500 }
+.perf-reading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px }
+.perf-reading .perf-value { margin:0; white-space:nowrap }
 .perf-lane {
   display:grid; grid-template-columns:minmax(80px,1.3fr) minmax(30px,1fr) 60px; gap:5px;
   width:100%; align-items:center; white-space:nowrap;
