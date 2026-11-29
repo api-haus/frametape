@@ -1,4 +1,5 @@
 use frametape::{Annotations, Event, Frame, Manifest};
+use std::cell::OnceCell;
 use wasm_bindgen::prelude::*;
 
 fn error(value: impl std::fmt::Display) -> JsValue {
@@ -16,6 +17,7 @@ pub struct Recording {
     manifest: Manifest,
     frames: Vec<Frame>,
     events: Vec<Event>,
+    by_frame: OnceCell<Vec<Vec<usize>>>,
     annotations: Annotations,
 }
 
@@ -50,6 +52,7 @@ impl Recording {
             manifest,
             frames,
             events,
+            by_frame: OnceCell::new(),
             annotations,
         })
     }
@@ -57,20 +60,35 @@ impl Recording {
         serde_json::json!({"manifest":self.manifest,"frames":self.frames,"annotations":self.annotations}).to_string()
     }
     pub fn events_at(&self, index: i32) -> String {
-        serde_json::to_string(
-            &self
-                .events
-                .iter()
-                .filter(|event| {
-                    index < 0
-                        || event.frame == Some(index as u64)
-                        || event.frame.is_none()
-                            && frametape::frame_at(&self.frames, event.timestamp_ns)
-                                .is_some_and(|frame| frame.index == index as u64)
-                })
-                .collect::<Vec<_>>(),
-        )
-        .unwrap()
+        if index < 0 {
+            return serde_json::to_string(&self.events).unwrap();
+        }
+        let by_frame = self.by_frame.get_or_init(|| {
+            let mut entries = vec![Vec::new(); self.frames.len()];
+            for (index, event) in self.events.iter().enumerate() {
+                if let Some(frame) = event.frame.or_else(|| {
+                    frametape::frame_at(&self.frames, event.timestamp_ns).map(|frame| frame.index)
+                }) {
+                    entries[frame as usize].push(index);
+                }
+            }
+            entries
+        });
+        let events: Vec<_> = by_frame
+            .get(index as usize)
+            .into_iter()
+            .flatten()
+            .map(|&index| &self.events[index])
+            .collect();
+        serde_json::to_string(&events).unwrap()
+    }
+    pub fn events_by_channel(&self, channels: Vec<String>) -> String {
+        let events: Vec<_> = self
+            .events
+            .iter()
+            .filter(|event| channels.contains(&event.channel))
+            .collect();
+        serde_json::to_string(&events).unwrap()
     }
     pub fn media_plan(&self, probe: &str) -> Result<String, JsValue> {
         let probe = serde_json::from_str(probe).map_err(error)?;

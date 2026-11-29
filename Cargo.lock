@@ -972,6 +972,7 @@ dependencies = [
  "serde_json",
  "subtle",
  "tiny_http",
+ "url",
  "webauthn-rs",
 ]
 

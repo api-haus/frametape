@@ -136,6 +136,7 @@ export class VideoPlayer {
   });
   this.state();
  }
+ stepSource(delta){this.seekSource(this.wanted+delta)}
  step(delta){if(!this.pictures.length){this.seekSource(this.wanted+delta);return}const index=this.frames[this.wanted]?.video_frame??this.picture;const picture=Math.max(0,Math.min(this.pictures.length-1,index+delta));this.seekSource(this.pictures[picture])}
  async play(){
   this.cancelPlay?.();

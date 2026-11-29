@@ -80,9 +80,14 @@ export class BrowserReviewHost {
  historyKey(id){return this.rows.get(id)?.manifest?.id}
  async record(id){return this.row(id)}
  row(id){const row=this.rows.get(id);if(!row||row.error)throw Error(row?.error||'Recording no longer available');return row}
+ async events(id,{frame,channels,signal}){
+  signal?.throwIfAborted();
+  const {state}=this.row(id);
+  return JSON.parse(frame==null?state.events_by_channel(channels):state.events_at(frame));
+ }
  async reviewHTML(id){
   const row=this.row(id),{manifest,frames,annotations}=row.info;
-  const data={id,stem:row.name.replace(/\.ftape$/i,''),frames:frames.length,timeline:frames,revision:row.revision};
+  const data={id,stem:row.name.replace(/\.ftape$/i,''),frames:frames.length,timeline:frames,channels:manifest.channels,revision:row.revision};
   const html=FRAMETAPE_REVIEW.replace(/__DATA__|__MARKS__/g,token=>token==='__DATA__'?inline(data):inline(annotations));
   return html;
  }

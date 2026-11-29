@@ -27,6 +27,12 @@ export const host={
   list:()=>json('catalog'),
   record:id=>json('record/'+encodeURIComponent(id)),
   frame:async(id,index)=>{await prepared(`frame-ready/${id}/${index}`);return new URL(`frame/${id}/${index}`,base).href},
+  events:async(id,{frame,channels,signal})=>{
+    const path='events/'+encodeURIComponent(id);
+    const query=new URLSearchParams(channels?.map(channel=>['channel',channel]));
+    const response=await prepared(frame==null?path+'?'+query:path+'/'+frame,{signal});
+    return response.json();
+  },
   reviewHTML:async(id,signal)=>(await prepared('review/'+id,{signal})).text(),
   video:async(id,compatible=false,signal)=>{const media=await (await prepared(`media/${id}/${compatible?1:0}`,{signal})).json();return {...media,url:new URL(media.url,base).href}},
   save:(id,annotations,revision)=>json('annotations/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,annotations})}),

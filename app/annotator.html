@@ -6,7 +6,7 @@
 /* __REVIEW_THEME__ */
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
-body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,min(150px,26dvh)); }
+body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,var(--review-default-height,min(150px,26dvh))); }
 #stage { grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / 66px minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
 #surface { grid-area:picture; position:relative; min-height:0; background:var(--canvas); }
 #transform-home { grid-area:values; }
@@ -184,6 +184,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   .transform-field input { width:4.5ch; }
   #transform-hint { display:none; }
 }
+/* __REVIEW_PERFORMANCE__ */
 </style>
 <div id="stage">
   <div id="tools-panel">
@@ -198,6 +199,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
     <div id="frame"><video id="v" muted playsinline preload="auto"></video><canvas id="decoded-frame" style="visibility:hidden;pointer-events:none" aria-hidden="true"></canvas><span id="coverage"></span><canvas id="ink" aria-label="Annotation canvas"></canvas></div>
     <div id="label-editor" hidden><textarea id="label" rows="1" aria-label="Annotation text" placeholder="Handwrite or type"></textarea><button id="label-done" type="button">Done</button></div>
   </div>
+  <aside id="perf-detail" aria-label="Frame timing" hidden></aside>
   <div id="object-rail"></div>
   <aside id="objects" aria-label="Elements and properties" hidden>
     <header class="object-heading">
@@ -221,7 +223,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   </aside>
 </div>
 <div id="timeline-rail"></div>
-<section id="scrob" aria-label="Timeline">
+<section id="scrob" aria-label="Review pane">
   <div id="transport">
     <div id="playback-controls" role="group" aria-label="Playback">
       <button id="first" type="button" title="First frame (Home)">First frame</button>
@@ -232,7 +234,13 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
     </div>
     <span id="clock"></span><span id="status" role="status"></span>
   </div>
+  <nav id="review-views" aria-label="Review view" hidden>
+    <button id="view-timeline" class="review-action" type="button" aria-pressed="true" aria-controls="track">Timeline</button>
+    <button id="view-performance" class="review-action" type="button" aria-pressed="false" aria-controls="perf-overview">Performance</button>
+    <button id="perf-inspect" class="review-action" type="button" aria-controls="perf-detail" hidden>Inspect frame</button>
+  </nav>
   <canvas id="track"></canvas>
+  <section id="perf-overview" aria-label="Performance" hidden></section>
 </section>
 <script>const TAKE = __DATA__; const MARKS = __MARKS__;</script>
 <script>
@@ -298,7 +306,7 @@ function layout() {
   draw();
 }
 
-let player, displayedFrame=-1;
+let player, performanceView, displayedFrame=-1, pictureCoverage='';
 function seek(f) {
   if (!N) return;
   player.seekSource(f);
@@ -312,21 +320,21 @@ player = N ? new parent.FrametapeVideoPlayer({
     if (selection && !readMark(selection)) selection = null;
     updateClock();
     v.style.visibility=uncovered?'hidden':'visible';
-    $('coverage').textContent=uncovered?'No captured picture at this position':missing?'No captured picture at this position · holding recorded picture '+picture:'';
-    if(changed)draw();
+    pictureCoverage=uncovered?'No captured picture at this position':missing?'No captured picture at this position · holding recorded picture '+picture:'';
+    $('coverage').textContent=pictureCoverage;
+    if(changed){draw();performanceView?.position(index);}
   },
   onState:state=>{
-    playing=state.playing;iconButton($('play'),playing?'pause':'play',playing?'Pause':'Play','Play / pause (Space)');
+    playing=state.playing;performanceView?.playback(playing);iconButton($('play'),playing?'pause':'play',playing?'Pause':'Play','Play / pause (Space)');
     ink.style.pointerEvents=state.seeking||state.loading?'none':'';
     ink.style.visibility=state.seeking||state.loading?'hidden':'visible';
     if(state.message)$('coverage').textContent=state.message;
     else if(state.seeking)$('coverage').textContent='Seeking…';
-    else if(!TAKE.timeline[cur]?.video_frame&&TAKE.timeline[cur]?.video_frame!==0)$('coverage').textContent='No captured picture at this position';
-    else $('coverage').textContent='';
+    else $('coverage').textContent=pictureCoverage;
     layout();
   }
 }) : null;
-addEventListener('pagehide',()=>player?.dispose());
+addEventListener('pagehide',()=>{player?.dispose();performanceView?.dispose();});
 
 // Marks.
 function segment(p, a, b) {
@@ -794,7 +802,8 @@ async function exportCopy(){
 }
 addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='export')exportCopy()});
 $('first').onclick = () => seek(0); $('last').onclick = () => seek(N - 1);
-$('back').onclick = () => player?.step(-1); $('fwd').onclick = () => player?.step(1);
+const stepFrame = delta => document.body.dataset.reviewView === 'performance' ? player?.stepSource(delta) : player?.step(delta);
+$('back').onclick = () => stepFrame(-1); $('fwd').onclick = () => stepFrame(1);
 const togglePlayback = () => setPlaying(!playing);
 $('play').onclick = togglePlayback;
 function shortcut(e) {
@@ -810,7 +819,7 @@ function shortcut(e) {
     if (!e.repeat) togglePlayback();
     e.preventDefault();
   }
-  else if (k === 'ArrowLeft' || k === 'ArrowRight') { player?.step((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); e.preventDefault(); }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') { stepFrame((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); e.preventDefault(); }
   else if (k === 'Home') seek(0); else if (k === 'End') seek(N - 1);
   else if ((k === 'Delete' || k === 'Backspace') && (selection || laneSelected)) {
     if (selection && readMark(selection)) eraseMark(selection);
@@ -825,14 +834,41 @@ addEventListener('beforeunload', e => { if (dirty || editing || editingGesture()
 v.addEventListener('loadedmetadata', layout);
 addEventListener('resize', layout);
 const transport = $('transport');
-parent.frametapeSplitPane({
+const reviewPane=parent.frametapeSplitPane({
   container:document.body, pane:$('scrob'), rail:$('timeline-rail'), axis:'y', name:'Timeline',
   property:'--timeline-height', measure:transport, bindPointer,
   limits:() => {
     const max = Math.floor(document.body.clientHeight * .72);
-    return [Math.min(transport.offsetHeight + (document.body.clientHeight<380 ? 26 : 44), max), max];
+    const controls=transport.offsetHeight+$('review-views').offsetHeight;
+    const min=document.body.dataset.reviewView==='performance'
+      ? Math.max(controls+60,Math.min(335,Math.floor(document.body.clientHeight*.42)))
+      : controls+(document.body.clientHeight<380 ? 26 : 44);
+    return [Math.min(min,max),max];
   },
 });
+if (N && parent.frametapePerformance && HOST.events) {
+  $('review-views').hidden=false;
+  const selectView = showPerformance => {
+    if (showPerformance && !performanceView) {
+      performanceView=parent.frametapePerformance({
+        overview:$('perf-overview'),detail:$('perf-detail'),inspectButton:$('perf-inspect'),
+        take:TAKE,readEvents:options=>HOST.events(TAKE.id,options),seek,bindPointer,
+      });
+      performanceView.position(cur);
+      performanceView.playback(playing);
+    }
+    document.body.dataset.reviewView=showPerformance?'performance':'timeline';
+    $('view-timeline').setAttribute('aria-pressed',!showPerformance);
+    $('view-performance').setAttribute('aria-pressed',showPerformance);
+    track.hidden=showPerformance;
+    performanceView?.setActive(showPerformance);
+    reviewPane.refresh();
+    layout();
+  };
+  $('view-timeline').onclick=()=>selectView(false);
+  $('view-performance').onclick=()=>selectView(true);
+  reviewPane.refresh();
+}
 const stageResize = new ResizeObserver(layout);
 stageResize.observe($('surface'));
 stageResize.observe(track);

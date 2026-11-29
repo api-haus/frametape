@@ -3,7 +3,9 @@ import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
 const text=path=>readFile(path,'utf8');
 const theme=await text('app/review-theme.css');
-const themed=async path=>(await text(path)).replace('/* __REVIEW_THEME__ */',()=>theme);
+const performance=await text('app/review-performance.css');
+const themed=async path=>(await text(path)).replace('/* __REVIEW_THEME__ */',()=>theme)
+ .replace('/* __REVIEW_PERFORMANCE__ */',()=>performance);
 const model=await readFile('app/.generated/frametape_web_bg.wasm');
 const worker=await build({entryPoints:['node_modules/@ffmpeg/ffmpeg/dist/esm/worker.js'],bundle:true,format:'iife',write:false,minify:true});
 const codecJs=await readFile('node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.js');

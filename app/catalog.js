@@ -5,6 +5,8 @@ import {annotationPointers} from './annotation-pointer.js';
 import {mountSplitPane} from './split-pane.js';
 import {iconButton} from './review-icons.js';
 import {mountBrushSize} from './review-brush-size.js';
+import {mountPerformance} from './review-performance.js';
+import {performanceData} from './performance-data.js';
 import * as objects from './review-objects.js';
 import * as transforms from './review-transform.js';
 export function mount(host){
@@ -17,6 +19,7 @@ window.FrametapeVideoPlayer=VideoPlayer;
 window.FrametapeDecodedFrames=DecodedFrames;
 window.frametapeAnnotationPointers=annotationPointers;
 window.frametapeSplitPane=mountSplitPane;
+window.frametapePerformance=({take,readEvents,...view})=>mountPerformance({...view,data:performanceData(take,readEvents)});
 window.frametapeEditorTools={...transforms,...objects,iconButton,mountBrushSize};
 for(const trigger of document.querySelectorAll('#commands > button')){
   const menu=$(trigger.getAttribute('popovertarget'));

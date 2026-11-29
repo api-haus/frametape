@@ -5,7 +5,7 @@ use frametape::{
 };
 use serde::{Deserialize, Serialize, de::IgnoredAny};
 use std::borrow::Cow;
-use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, hash_map::DefaultHasher};
 use std::fs::{self, File, OpenOptions};
 use std::hash::{Hash, Hasher};
 use std::io::{self, BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
@@ -44,6 +44,7 @@ struct Contents {
     blocks: Vec<Block>,
     events: Vec<EventSpan>,
     by_frame: Vec<Vec<usize>>,
+    by_channel: BTreeMap<String, Vec<usize>>,
     total_bytes: u64,
     ends_with_newline: bool,
 }
@@ -62,7 +63,7 @@ impl TapeIndex {
         tape.manifest.event_count.hash(&mut key);
         tape.member_fingerprint("frames.jsonl")?.hash(&mut key);
         tape.member_fingerprint("events.jsonl")?.hash(&mut key);
-        let folder = cache.join(format!("review-index-v2-{:016x}", key.finish()));
+        let folder = cache.join(format!("review-index-v3-{:016x}", key.finish()));
         match Self::load_or_build(&mut tape, &folder) {
             Ok(index) => Ok(index),
             Err(error) if error.kind() == io::ErrorKind::InvalidData => Err(error),
@@ -140,26 +141,47 @@ impl TapeIndex {
         frame: Option<u64>,
         ndjson: bool,
     ) -> io::Result<(EventStream, usize)> {
-        let frame = frame.map(|frame| usize::try_from(frame).unwrap_or(usize::MAX));
+        let selection = match frame {
+            Some(frame) => EventSelection::Frame(usize::try_from(frame).unwrap_or(usize::MAX)),
+            None => EventSelection::All,
+        };
+        self.event_stream(selection, ndjson)
+    }
+
+    pub(crate) fn channel_events(
+        self: Arc<Self>,
+        channels: &[&str],
+        ndjson: bool,
+    ) -> io::Result<(EventStream, usize)> {
+        let mut entries: Vec<_> = channels
+            .iter()
+            .filter_map(|channel| self.contents.by_channel.get(*channel))
+            .flatten()
+            .copied()
+            .collect();
+        entries.sort_unstable();
+        entries.dedup();
+        self.event_stream(EventSelection::Channels(entries), ndjson)
+    }
+
+    fn event_stream(
+        self: Arc<Self>,
+        selection: EventSelection,
+        ndjson: bool,
+    ) -> io::Result<(EventStream, usize)> {
         let contents = &self.contents;
-        let (count, bytes, last) = match frame {
-            Some(frame) => {
-                let entries = contents
-                    .by_frame
-                    .get(frame)
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                let mut bytes = 0_u64;
-                for &event in entries {
-                    bytes += u64::from(contents.events.get(event).ok_or_else(bad_index)?.length);
-                }
-                (entries.len(), bytes, entries.last().copied())
+        let (count, bytes, last) = if let Some(entries) = selection.entries(contents) {
+            let mut bytes = 0_u64;
+            for &event in entries {
+                bytes += u64::from(contents.events.get(event).ok_or_else(bad_index)?.length);
             }
-            None => (
+            (entries.len(), bytes, entries.last().copied())
+        } else {
+            (
                 contents.events.len(),
                 contents.total_bytes,
                 contents.events.len().checked_sub(1),
-            ),
+            )
         };
         let length = if ndjson {
             bytes
@@ -180,7 +202,7 @@ impl TapeIndex {
             EventStream {
                 index: self,
                 file,
-                frame,
+                selection,
                 ndjson,
                 next: 0,
                 finished: false,
@@ -228,6 +250,14 @@ fn build(tape: &mut TapeReader, output: &mut impl Write) -> io::Result<Contents>
         {
             contents.by_frame[frame as usize].push(contents.events.len());
         }
+        let event = contents.events.len();
+        if let Some(entries) = contents.by_channel.get_mut(header.channel.as_ref()) {
+            entries.push(event);
+        } else {
+            contents
+                .by_channel
+                .insert(header.channel.into_owned(), vec![event]);
+        }
         contents.events.push(EventSpan {
             block: u32::try_from(contents.blocks.len()).map_err(io::Error::other)?,
             start: block.len() as u32,
@@ -266,10 +296,32 @@ fn append_block(
     Ok(())
 }
 
+enum EventSelection {
+    All,
+    Frame(usize),
+    Channels(Vec<usize>),
+}
+
+impl EventSelection {
+    fn entries<'a>(&'a self, contents: &'a Contents) -> Option<&'a [usize]> {
+        match self {
+            Self::All => None,
+            Self::Frame(frame) => Some(
+                contents
+                    .by_frame
+                    .get(*frame)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            ),
+            Self::Channels(entries) => Some(entries),
+        }
+    }
+}
+
 pub(crate) struct EventStream {
     index: Arc<TapeIndex>,
     file: BufReader<File>,
-    frame: Option<usize>,
+    selection: EventSelection,
     ndjson: bool,
     next: usize,
     finished: bool,
@@ -296,12 +348,8 @@ impl EventStream {
         let pending = self.pending.get_mut();
         pending.clear();
         let contents = &self.index.contents;
-        let event = match self.frame {
-            Some(frame) => contents
-                .by_frame
-                .get(frame)
-                .and_then(|entries| entries.get(self.next))
-                .copied(),
+        let event = match self.selection.entries(contents) {
+            Some(entries) => entries.get(self.next).copied(),
             None => (self.next < contents.events.len()).then_some(self.next),
         };
         let Some(event) = event else {
@@ -426,6 +474,19 @@ mod tests {
         let mut bytes = Vec::new();
         assert_eq!(stream.read_to_end(&mut bytes).unwrap(), length);
         assert_eq!(bytes, original);
+        let (mut stream, length) = index
+            .clone()
+            .channel_events(&["sample", "sample", "absent"], true)
+            .unwrap();
+        bytes.clear();
+        assert_eq!(stream.read_to_end(&mut bytes).unwrap(), length);
+        let expected: Vec<_> = original
+            .split_inclusive(|&byte| byte == b'\n')
+            .enumerate()
+            .filter(|(index, _)| *index != 1)
+            .flat_map(|(_, line)| line.iter().copied())
+            .collect();
+        assert_eq!(bytes, expected);
         let (mut stream, length) = index.clone().events(Some(0), false).unwrap();
         bytes.clear();
         assert_eq!(stream.read_to_end(&mut bytes).unwrap(), length);

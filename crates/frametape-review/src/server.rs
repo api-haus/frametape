@@ -26,6 +26,10 @@ pub(crate) fn apply_review_theme(html: &str) -> String {
         "/* __REVIEW_THEME__ */",
         include_str!("../../../app/review-theme.css"),
     )
+    .replace(
+        "/* __REVIEW_PERFORMANCE__ */",
+        include_str!("../../../app/review-performance.css"),
+    )
 }
 fn script_json(value: &Value) -> String {
     value
@@ -382,6 +386,8 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
         "review-brush-size.js" => Some(include_str!("../../../app/review-brush-size.js")),
         "host.js" => Some(include_str!("../../../app/host.js")),
         "player.js" => Some(include_str!("../../../app/player.js")),
+        "review-performance.js" => Some(include_str!("../../../app/review-performance.js")),
+        "performance-data.js" => Some(include_str!("../../../app/performance-data.js")),
         "decoded-frames.js" => Some(include_str!("../../../app/decoded-frames.js")),
         "video-decoder.js" => Some(include_str!("../../../app/video-decoder.js")),
         "mp4-samples.js" => Some(include_str!("../../../app/mp4-samples.js")),
@@ -575,7 +581,7 @@ fn prepared(request: Request, library: &Library, parts: &[&str], path: PathBuf) 
                             &json!({"manifest":tape.manifest,"frames":frames,"annotations":marks,"revision":key}),
                         );
                     }
-                    let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"revision":key});
+                    let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"channels":tape.manifest.channels,"revision":key});
                     let template = apply_review_theme(include_str!("../../../app/annotator.html"));
                     let (before, rest) = template.split_once("__DATA__").unwrap();
                     let (middle, after) = rest.split_once("__MARKS__").unwrap();
@@ -587,20 +593,41 @@ fn prepared(request: Request, library: &Library, parts: &[&str], path: PathBuf) 
                     reply(request, 200, "text/html", html)
                 }
                 "events" => {
-                    let frame = match parts.get(2).copied() {
-                        None | Some("") => None,
-                        Some(index) => match index.parse::<u64>() {
-                            Ok(index) => Some(index),
-                            Err(_) => {
-                                return reply(request, 400, "text/plain", "invalid frame index");
-                            }
-                        },
-                    };
                     let ndjson = request.headers().iter().any(|header| {
                         header.field.equiv("Accept")
                             && header.value.as_str() == "application/x-ndjson"
                     });
-                    let (stream, length) = match indexed.events(frame, ndjson) {
+                    let channels: Vec<_> = request
+                        .url()
+                        .split_once('?')
+                        .into_iter()
+                        .flat_map(|(_, query)| url::form_urlencoded::parse(query.as_bytes()))
+                        .filter_map(|(key, value)| (key == "channel").then_some(value))
+                        .collect();
+                    let events = if !channels.is_empty() {
+                        if parts.get(2).is_some() {
+                            return reply(request, 400, "text/plain", "choose a frame or channels");
+                        }
+                        let ids: Vec<_> = channels.iter().map(AsRef::as_ref).collect();
+                        indexed.channel_events(&ids, ndjson)
+                    } else {
+                        let frame = match parts.get(2).copied() {
+                            None | Some("") => None,
+                            Some(index) => match index.parse::<u64>() {
+                                Ok(index) => Some(index),
+                                Err(_) => {
+                                    return reply(
+                                        request,
+                                        400,
+                                        "text/plain",
+                                        "invalid frame index",
+                                    );
+                                }
+                            },
+                        };
+                        indexed.events(frame, ndjson)
+                    };
+                    let (stream, length) = match events {
                         Ok(stream) => stream,
                         Err(error) => return preparation_error(request, error),
                     };
