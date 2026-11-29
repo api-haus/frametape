@@ -12,10 +12,11 @@
       <stop offset=".5" stop-color="#f2eede"/>
       <stop offset="1" stop-color="#bee2d6"/>
     </linearGradient>
-    <pattern id="paper-grain" width="8" height="8" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="3" r=".55" fill="#f0e5fa" opacity=".13"/>
-      <circle cx="5" cy="7" r=".45" fill="#bee2d6" opacity=".12"/>
-    </pattern>
+    <filter id="paper-grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3" seed="7"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .84  0 0 0 0 .79  0 0 0 0 .88  .28 0 0 0 -.09"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
     <filter id="charcoal" x="-12%" y="-12%" width="124%" height="124%">
       <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="3" result="wobble"/>
       <feDisplacementMap in="SourceGraphic" in2="wobble" scale="4" xChannelSelector="R" yChannelSelector="G" result="rough"/>
@@ -23,39 +24,40 @@
       <feColorMatrix in="grit" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.8 0 0 0 -.64" result="tooth"/>
       <feComposite in="rough" in2="tooth" operator="in"/>
     </filter>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-      <path d="M1 1 9 5 1 9Q4 5 1 1Z" fill="#e6d6ee"/>
-    </marker>
-    <path id="monitor" d="M-57-37Q-56-46-46-46H46Q57-45 57-34V23Q56 31 47 31H-47Q-58 30-58 22Z"/>
-    <path id="controller" d="M27 43Q45 39 57 43L70 60Q73 69 64 70L54 64H33L23 70Q14 69 17 61Z"/>
-    <path id="file" d="M291 102H625L689 164V403Q690 418 674 418H290Q274 419 274 401V118Q274 102 291 102Z"/>
-    <path id="fold" d="M625 103v47q0 13 12 13h51Z"/>
-    <path id="pen" d="m1 17 8-3 32-31-6-6-32 31Z"/>
-    <rect id="note" x="-40" y="-22" width="60" height="47" rx="7"/>
-    <rect id="terminal" x="-36" y="-23" width="72" height="47" rx="8"/>
+    <path id="still" d="M-56-30Q-15-37 53-33L57 32Q17 38-51 37Z"/>
+    <path id="file" d="M292 102Q465 99 624 103Q658 128 689 164Q686 270 690 401Q691 418 673 419Q462 416 291 420Q273 420 274 401L276 121Q276 104 292 102Z"/>
+    <path id="fold" d="M624 103Q628 135 621 161Q647 156 689 164Q658 128 624 103Z"/>
+    <path id="qa-still" d="M-43-25Q-12-30 27-23L24 28Q-5 25-44 29Z"/>
+    <path id="pencil" d="M4 18L7 6Q19-8 42-30Q47-29 50-24L15 13Z"/>
+    <path id="lens" d="M36-9C46 6 39 23 24 26C8 31-5 23-8 10C-12-5-1-20 14-20C24-21 32-17 36-9Z"/>
   </defs>
 
   <rect x="1" y="1" width="958" height="476" rx="22" fill="url(#paper)" stroke="#595165" stroke-width="2"/>
-  <rect x="2" y="2" width="956" height="474" rx="21" fill="url(#paper-grain)"/>
+  <rect x="2" y="2" width="956" height="474" rx="21" fill="#fff" opacity=".55" filter="url(#paper-grain)"/>
   <text x="480" y="56" text-anchor="middle" fill="#fbf1fa" font-size="34" font-weight="700">One recording, multiple streams</text>
 
-  <g fill="none" stroke="#e6d6ee" stroke-width="3.2" stroke-linecap="round" marker-end="url(#arrow)" filter="url(#charcoal)">
-    <path d="M189 231 Q228 213 268 235"/>
-    <path d="M693 242 Q722 237 747 184"/>
-    <path d="M693 247 Q722 252 747 317"/>
+  <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" filter="url(#charcoal)">
+    <path d="M186 206C221 196 243 207 263 227M251 224Q259 225 264 228L260 215" stroke="#e6d6ee"/>
+    <path d="M695 226Q709 227 721 220" stroke="#e6d6ee"/>
+    <path d="M721 220C744 205 746 171 773 159M761 158Q768 158 774 158L768 170" stroke="#efc6dd"/>
+    <path d="M720 221C742 229 741 272 774 282M765 271Q770 278 776 283L762 285" stroke="#bde2d5"/>
+    <path d="M208 207Q230 205 245 217M733 204Q737 199 740 189M733 239Q741 252 742 263" stroke="#e6d6ee" stroke-width="1.5" opacity=".48"/>
   </g>
 
-  <g transform="translate(109 168)" stroke-linecap="round" stroke-linejoin="round">
-    <use href="#monitor" fill="#34303d"/>
-    <path d="M-50 21-27-3-12 10 9-19 45 21Z" fill="#87b3a4" opacity=".42"/>
-    <circle cx="31" cy="-23" r="6" fill="#efc58e"/>
-    <use href="#controller" fill="#633e4f"/>
+  <g transform="translate(123 176)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-64-21Q-50-25-35-25L41 39Q-6 44-58 45Z" fill="#39303f"/>
+    <use href="#still" fill="#332d3b"/>
+    <path d="M-48 7Q-37 0-29-14Q-23-17-14-2L8-21 44 10Q30 19 11 19L-44 25Z" fill="#50726b" opacity=".55"/>
+    <path d="M-22 18-16 10Q-3 4 13 10l9 6 12 2 3 9q-22 3-67 2l1-8Z" fill="#a47954"/>
     <g fill="none" stroke="#e6d3ed" stroke-width="3.2" filter="url(#charcoal)">
-      <use href="#monitor"/>
-      <path d="M-6 34v12m12-12v12M-26 47h52"/>
-      <path d="M-45 11-30-4-13 8 9-20 38 10" stroke="#bce1d5"/>
-      <use href="#controller" stroke="#f0becf"/>
-      <path d="M29 54h12m-6-6v12m18-5h1m6-7h1" stroke="#f5dce6" stroke-width="2.8"/>
+      <path d="M-57-23l-7 2 6 66q47-1 96-6" opacity=".56"/>
+      <use href="#still"/>
+      <path d="M-47 7Q-37 0-29-14Q-23-17-14-2L8-21Q21-10 43 9" stroke="#bce1d5" stroke-width="2.5"/>
+      <path d="M-28-8l2 9m28-13-3 11m8-14-3 10m9-8-3 9" stroke="#bce1d5" stroke-width="1.6" opacity=".62"/>
+      <path d="M-22 18-16 10Q-3 4 13 10l9 6 12 2 3 9-9 2m-12 0-27 1m-13 0-6-1 1-8Z" stroke="#f1ce9c" stroke-width="2.6"/>
+      <path d="M-12 29q-1-5-6-5t-6 6q1 5 6 5t6-6Zm41-1q-1-5-7-5-5 1-5 6 0 5 6 5t6-6Z" fill="#332d3b" stroke="#f1ce9c" stroke-width="2.4"/>
+      <path d="M-17 17q12-4 29-2" stroke="#f1ce9c" stroke-width="1.7"/>
+      <path d="M-44 29l7-1M36-20l8 0m-4-4v8" stroke="#efc58e" stroke-width="2"/>
     </g>
   </g>
   <g text-anchor="middle">
@@ -71,11 +73,13 @@
     <g fill="none" stroke="#e2cde9" stroke-linejoin="round" filter="url(#charcoal)">
       <use href="#file" stroke-width="3.5"/>
       <use href="#fold" stroke-width="2.4"/>
+      <path d="M629 153l11-24m-3 24 9-18m-2 18 8-13m-1 14 6-9m1 10 4-6" stroke="#524257" stroke-width="1.8" opacity=".68"/>
+      <path d="M281 118Q282 110 292 109L317 108m326 304 29 1q11 0 12-13" stroke-width="1.8" stroke-linecap="round" opacity=".43"/>
     </g>
     <text x="299" y="146" fill="#f9ecfa" font-size="31" font-weight="700">issue.ftape</text>
-    <path d="M298 163H605" stroke="#756780" stroke-width="1.5"/>
-    <rect x="539" y="175" width="58" height="208" rx="13" fill="#c9a7de" fill-opacity=".13"/>
-    <path d="M568 211V386" fill="none" stroke="#e4c9f4" stroke-width="1.5" stroke-dasharray="3 5"/>
+    <path d="M298 163Q439 159 604 163" fill="none" stroke="#85768d" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M541 186Q543 175 555 175L582 174Q594 174 595 187L597 369Q598 383 585 383L550 382Q539 382 539 371Z" fill="#c9a7de" fill-opacity=".13"/>
+    <path d="M568 211Q570 270 568 321L568 386" fill="none" stroke="#e4c9f4" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/>
     <text x="300" y="198" fill="#d9cbdc" font-size="18">Source frame</text>
     <g text-anchor="middle" font-size="18" font-weight="650">
       <text x="505" y="198" fill="#d9cbdc">41</text>
@@ -91,38 +95,40 @@
     </g>
     <g fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
       <g stroke="#efd19d">
-        <path d="M479 227h16m31 0h24m36 0h24m42 0h15" opacity=".64"/>
-        <rect x="495" y="219" width="21" height="16" rx="3" opacity=".65"/>
-        <rect x="556" y="217" width="24" height="20" rx="3" fill="#e9bb82" fill-opacity=".16"/>
-        <path d="m564 231 5-8 5 7" stroke-width="1.4"/>
-        <rect x="620" y="219" width="21" height="16" rx="3" opacity=".65"/>
+        <path d="M479 229l14-2m27 0q13-2 31 0m31 0q18 1 34-1m28 1 23-1" opacity=".64"/>
+        <path d="M495 220l20-1 2 15-20 1Zm125 0 20-2 1 16-21 2Z" opacity=".7"/>
+        <path d="M555 217q10-2 24 0l1 19-23 1Z" fill="#e9bb82" fill-opacity=".18"/>
+        <path d="m560 232 4-4 3 2 4-6 5 7" stroke-width="1.4"/>
       </g>
-      <path d="M479 262h35l5-8 5 8h31l5-8 8 15 7-9 5 2h87" stroke="#bde2d5"/>
-      <path d="M479 297h26l16-5 18 5h13m32 0h24l12-7 14 7h33" stroke="#efbfd4" opacity=".8"/>
-      <path d="m558 296 7-6 10 4 3 7-11 5Z" stroke="#efbfd4" fill="#efbfd4" fill-opacity=".22"/>
-      <path d="M479 332q24 6 39-3t29 1q11 7 21-2t30-1q29 9 69-3" stroke="#bbd9e7"/>
-      <path d="M479 367h15v-5h37v5h21v-11h32v11h31v-7h26v7h26" stroke="#e3c7f3"/>
+      <path d="M479 263q17-2 34-1l6-8 6 9 29-1 7-8 7 15 7-10 7 3q37 1 85-1" stroke="#bde2d5"/>
+      <path d="M479 298q12-2 25-1l17-5 18 5 13 1m32-1 23 1 13-8 15 7 32-1" stroke="#efbfd4" opacity=".8"/>
+      <path d="m558 298 9-9 11 7-9 9Z" stroke="#efbfd4" fill="#efbfd4" fill-opacity=".22"/>
+      <path d="M479 333c17 3 28 2 42-5 19-10 25 8 37 6 11 0 17-13 33-9 24 5 37 12 76-2" stroke="#bbd9e7"/>
+      <path d="M479 367l15-1v-5l37 1v5l21-1 1-10 30-1 1 12 30-1 1-7 26 1v7l26-1" stroke="#e3c7f3"/>
     </g>
-    <path d="M298 390H661" stroke="#756780" stroke-width="1.5"/>
+    <path d="M298 391Q503 388 661 390" fill="none" stroke="#85768d" stroke-width="1.5" stroke-linecap="round"/>
     <text x="482" y="409" text-anchor="middle" fill="#e1d2e6" font-size="16">Channels on a shared frame timeline</text>
   </g>
 
   <g transform="translate(826 148)" stroke-linecap="round" stroke-linejoin="round">
-    <use href="#note" fill="#422a3d"/>
-    <use href="#pen" fill="#956480"/>
+    <use href="#qa-still" fill="#392b3b"/>
     <g fill="none" stroke="#efc6dd" stroke-width="3.2" filter="url(#charcoal)">
-      <use href="#note"/>
-      <path d="M-24-5h23m-23 10h14"/>
-      <use href="#pen"/>
-      <path d="m31-19 6 6"/>
+      <use href="#qa-still"/>
+      <path d="M-36 15q16-5 30-22l9 6m-39 17 17 0m-16-26 9-2" stroke="#b1a1b9" stroke-width="2"/>
+      <path d="M-5-10C-24-10-27 12-13 18S10 13 9 2Q8-10-5-10ZM-18 14q6 9 19 5" stroke="#f0a9bf"/>
+      <use href="#pencil" fill="#8d5a73"/>
+      <path d="m7 6 8 7m22-37 7 6m-27 24 22-23" stroke-width="1.9"/>
     </g>
   </g>
   <g transform="translate(826 290)" stroke-linecap="round" stroke-linejoin="round">
-    <use href="#terminal" fill="#263b39"/>
-    <g fill="none" stroke="#bde2d5" stroke-width="3.2" filter="url(#charcoal)">
-      <use href="#terminal"/>
-      <path d="M-21-9-11 0-21 9M-4 9h20"/>
-      <path d="M-26-31h52" stroke-opacity=".46"/>
+    <path d="M-43-27Q-11-30 24-22L20 28Q-6 23-43 29Z" fill="#2c3b38"/>
+    <g fill="none" stroke="#bde2d5" stroke-width="3" filter="url(#charcoal)">
+      <path d="M-43-27Q-11-30 24-22L20 28Q-6 23-43 29Z"/>
+      <path d="M-34-13q14-3 27-1m-27 14 9-1 4-6 4 7 14-1m-30 13q13-2 25-1" stroke-width="2.4" opacity=".76"/>
+      <use href="#lens" fill="#273330"/>
+      <path d="M1-3q9-1 15-9 5 9 15 11M1 9l6-1 4 6 5-9 4 4 10-1" stroke-width="2"/>
+      <path d="M29 23q9 11 20 15l4-5q-5-8-17-15Z" fill="#658e82"/>
+      <path d="M-4 13q4 11 16 13m28 3 8 6" stroke-width="1.7" opacity=".64"/>
     </g>
   </g>
   <g text-anchor="middle">
