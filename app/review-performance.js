@@ -294,7 +294,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       }
       const low = min.toFixed(2), high = max.toFixed(2);
       const range = low===high ? low : `${low}–${high}`;
-      body += group(child,`Collapsed passes (${spans.length}) · ${range}&nbsp;ms&nbsp;each <span class="perf-value" title="Sum of hidden span durations">${ms(total)} total</span>`,
+      body += group(child,`Small passes (${spans.length}) · ${range}&nbsp;ms&nbsp;each <span class="perf-value" title="Sum of hidden span durations">${ms(total)} total</span>`,
         spanRows(child,spans,duration,rows,next[island],{depth:depth+1}),depth);
       cursor = end;
     }
