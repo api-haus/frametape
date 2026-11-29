@@ -147,33 +147,41 @@ and `.agents/scratch/passkey-sizing`. Use the checked-in standalone playback ins
 changing how a recording opens or how transport is mounted. It drives file selection and waits
 for the recorded playback completion marker.
 
-### Performance review prototype
+### Performance review
 
 The owner accepted the raised button treatment in the Performance prototype. Action buttons use
 a lighter neutral face, a plain rim, a 2 CSS px corner radius, and a 4 CSS px base. Pressing
-moves the face 3 CSS px within a fixed hit area. Selected buttons sit inset. Keyboard focus has its own
-outline, and disabled buttons lose the raised base. A bright top bevel read as a colored tag.
-A shallow lower edge gave too little separation from the neighboring fields.
+moves the face 3 CSS px within a fixed hit area. Selected buttons sit inset. Keyboard focus
+has its own outline, and disabled buttons lose the raised base. A bright top bevel read as
+a colored tag. A shallow lower edge gave too little separation from the neighboring fields.
 
-The proposed view keeps the picture and transport on screen while moving from whole-take
-cadence to a selected range, source frame, thread, or GPU pass. The current reviewer steps
-between captured pictures. The proposal routes Performance stepping to the source-frame seek
-so frames with timing data remain reachable when a picture is missing. A separate GPU clock
-and duration-only rows reflect the available capture data. Product implementation and
-native, portal, and standalone integration checks are open.
+The portal release at `d01e0e2` and the standalone reviewer include Performance. The view
+keeps the picture and transport on screen while moving from whole-take cadence to a selected
+range, source frame, thread, or GPU pass. Timeline steps between captured pictures. Performance
+steps by source frame so timing remains reachable when a picture is missing. GPU timestamps use
+their own clock, and duration-only rows show the recorded costs. Repeated pass labels retain
+their occurrence in frame detail.
 
-The local Chromium walkthrough exercised a brushed range, both ranking drilldowns, source
-stepping, a held picture, a timestamped GPU pass, and a duration-only take. In the incumbent
-reviewer, a direct source seek drew the original picture and showed the missing-picture status
-at the later source frame. Profiling reports corroborated the cadence and timing readings.
-The button probe checked the raised and pressed states, a click at the top edge, keyboard
-focus, selection, and disabled controls.
+The isolated portal and standalone Chromium walkthroughs exercised a brushed range, ranking
+drilldowns, source stepping, a held picture, a timestamped GPU pass, and a duration-only take.
+Producer profiling reports corroborated the cadence and timing readings. The button probe
+checked raised and pressed states, a click at the top edge, focus, selection, and disabled
+controls. The native Xvfb capture showed an incomplete window. The offscreen Wayland player
+instrument confirmed matching drawable pixels on the captured and held frames in WebKit.
 
-For another Performance design review, choose a take with both picture and timing gaps and
-an older duration-only take. Check the range totals against the producer's profiler report.
-Seek to a pictured spike, step to a GPU-observed frame, and verify drawable pixels, picture
-provenance, and the pass clock. Capture controls at rest and held beside an input field at the
-same scale. Keep private fixtures, reports, and captures in local scratch.
+GitHub CI passed formatting and locked workspace tests on `d01e0e2`. For the portal release,
+the running executable and served Performance module matched the frozen build. The owner
+socket returned the review view and filtered GPU events for an existing take. Live HTTPS
+reached the passkey sign-in screen.
+
+For another Performance review, pair a take with picture and timing gaps with an older
+duration-only take. Compare range totals with the producer's profiler report. Seek to a
+pictured spike, step to a GPU-observed frame, and verify drawable pixels, picture provenance,
+and the pass clock. Rebuild the standalone bundle and check both review paths. Keep the
+offscreen diagnostic, private fixtures, and release receipts in local scratch. Before a portal
+restart, pin the build and CI verdict to the same commit and retain the previous executable for
+rollback. After the restart, verify the running executable, served module, and a real timing
+response through the owner socket.
 
 ## GitHub README
 
@@ -212,6 +220,7 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 
 ## Related Documentation
 
+- [CI for the Performance release](https://github.com/api-haus/frametape/actions/runs/46322721899)
 - [Aggregate results](results.json)
 - [Unreal take](unreal-video.ftape)
 - [Browser take](browser-input.ftape)
