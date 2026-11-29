@@ -5,7 +5,7 @@ const HOST_THREAD = 'Host callback thread';
 const text = value => String(value).replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const ms = value => value == null ? 'Unavailable' : value.toFixed(2)+' ms';
 
-export function mountPerformance({overview,detail,inspectButton,data,seek,bindPointer}) {
+export function mountPerformance({overview,detail,showDetail,data,seek,bindPointer}) {
   const doc = overview.ownerDocument, win = doc.defaultView;
   const frames = data.frames;
   const whole = frames.length - 1;
@@ -178,8 +178,7 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
   const chartFrame = clientX => Math.max(chart.first,Math.min(chart.last,
     chart.first + Math.floor((clientX-chartSurface.getBoundingClientRect().left-chartSurface.clientLeft-chart.left)/chart.dx)));
   function open(index) {
-    inspecting = true;
-    render();
+    showDetail();
     seek(index);
   }
   bindPointer(chartSurface,{
@@ -305,10 +304,7 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
   }
 
   function render() {
-    detail.hidden = !active || !inspecting;
-    inspectButton.setAttribute('aria-expanded',!detail.hidden);
-    inspectButton.textContent = inspecting ? 'Close frame detail' : 'Inspect frame';
-    if (detail.hidden) return;
+    if (!inspecting) return;
     const row = frames[current], focused = detail.contains(doc.activeElement) ? doc.activeElement : null;
     const focusGroup = focused?.closest('[data-group]')?.dataset.group;
     const selected = focused?.hasAttribute('data-pass');
@@ -323,7 +319,7 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     const target = selected ? detail.querySelector('.perf-lane[aria-pressed=true]') ?? detail.querySelector('[data-group=gpu] > summary')
       : focused?.hasAttribute('data-frame') ? detail.querySelector('[data-frame][aria-pressed=true]')
       : focusGroup ? detail.querySelector(`[data-group="${focusGroup}"] > summary`) : null;
-    if (focused && !target) inspectButton.focus({preventScroll:true});
+    if (focused && !target) detail.closest('[data-workspace-pane]').focus({preventScroll:true});
     else target?.focus({preventScroll:true});
   }
   detail.addEventListener('toggle',event=>{
@@ -375,22 +371,13 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     });
   }
 
-  inspectButton.onclick = () => {
-    inspecting = !inspecting;
-    render();
-    if (inspecting) updateContext();
-    else contextRequest?.abort();
-  };
-
-  function setActive(next) {
-    if (next===active) return;
+  function setActive(next, inspect) {
+    if (next === active && inspecting === inspect) return;
+    const activating = next && !active;
     active=next;
-    overview.hidden = inspectButton.hidden = !active;
-    if (!active) {
-      contextRequest?.abort();
-      render();
-      return;
-    }
+    inspecting=inspect;
+    if (!inspecting) { contextRequest?.abort();contextRequest=null; }
+    if (!active) return;
     if (!loaded && !pending) {
       pending=true;
       loadError=false;
@@ -408,7 +395,7 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
         }
       });
     }
-    setRange(start,end);
+    if (activating) setRange(start,end);
     render();
     updateContext();
   }

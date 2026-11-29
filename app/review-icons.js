@@ -1,6 +1,10 @@
 const icons = {
   link:'M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-6-6l-2 2m3 4a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 6 6l2-2',
   unlink:'M4 4l16 16M9 8l3-3a4 4 0 0 1 6 6l-1 1m-5 4-2 2a4 4 0 0 1-6-6l2-2',
+  dock:'M4 5h16v14H4zM15 5v14m-6-9 3 2-3 2',
+  maximize:'M5 5h14v14H5z',
+  restore:'M5 8h11v11H5zM8 5h11v11',
+  minimize:'M5 16h14',
   close:'m6 6 12 12M18 6 6 18',
   check:'m5 12 4 4 10-10',
   transform:'M7 4h10v16H7zM4 7v10m16-10v10M10 12h4m-2-2v4',
