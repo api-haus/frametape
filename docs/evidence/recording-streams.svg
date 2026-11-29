@@ -16,33 +16,47 @@
       <circle cx="1" cy="3" r=".55" fill="#f0e5fa" opacity=".13"/>
       <circle cx="5" cy="7" r=".45" fill="#bee2d6" opacity=".12"/>
     </pattern>
-    <filter id="pencil" x="-12%" y="-12%" width="124%" height="124%">
-      <feTurbulence type="fractalNoise" baseFrequency=".047" numOctaves="2" seed="5" result="grain"/>
-      <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.2"/>
+    <filter id="charcoal" x="-12%" y="-12%" width="124%" height="124%">
+      <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="3" result="wobble"/>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="4" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="8" result="grit"/>
+      <feColorMatrix in="grit" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.8 0 0 0 -.64" result="tooth"/>
+      <feComposite in="rough" in2="tooth" operator="in"/>
     </filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-      <path d="M1 1 9 5 1 9 3 5Z" fill="#d8c6e4"/>
+      <path d="M1 1 9 5 1 9Q4 5 1 1Z" fill="#e6d6ee"/>
     </marker>
+    <path id="monitor" d="M-57-37Q-56-46-46-46H46Q57-45 57-34V23Q56 31 47 31H-47Q-58 30-58 22Z"/>
+    <path id="controller" d="M27 43Q45 39 57 43L70 60Q73 69 64 70L54 64H33L23 70Q14 69 17 61Z"/>
+    <path id="file" d="M291 102H625L689 164V403Q690 418 674 418H290Q274 419 274 401V118Q274 102 291 102Z"/>
+    <path id="fold" d="M625 103v47q0 13 12 13h51Z"/>
+    <path id="pen" d="m1 17 8-3 32-31-6-6-32 31Z"/>
+    <rect id="note" x="-40" y="-22" width="60" height="47" rx="7"/>
+    <rect id="terminal" x="-36" y="-23" width="72" height="47" rx="8"/>
   </defs>
 
   <rect x="1" y="1" width="958" height="476" rx="22" fill="url(#paper)" stroke="#595165" stroke-width="2"/>
   <rect x="2" y="2" width="956" height="474" rx="21" fill="url(#paper-grain)"/>
   <text x="480" y="56" text-anchor="middle" fill="#fbf1fa" font-size="34" font-weight="700">One recording, multiple streams</text>
 
-  <g fill="none" stroke="#d8c6e4" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)" filter="url(#pencil)">
+  <g fill="none" stroke="#e6d6ee" stroke-width="3.2" stroke-linecap="round" marker-end="url(#arrow)" filter="url(#charcoal)">
     <path d="M189 231 Q228 213 268 235"/>
     <path d="M693 242 Q722 237 747 184"/>
     <path d="M693 247 Q722 252 747 317"/>
   </g>
 
   <g transform="translate(109 168)" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M-57-37 Q-56-46-46-46H46Q57-45 57-34V23Q56 31 47 31H-47Q-58 30-58 22Z" fill="#34303d" stroke="#e6d3ed" stroke-width="2.5" filter="url(#pencil)"/>
+    <use href="#monitor" fill="#34303d"/>
     <path d="M-50 21-27-3-12 10 9-19 45 21Z" fill="#87b3a4" opacity=".42"/>
-    <path d="M-45 11-30-4-13 8 9-20 38 10" fill="none" stroke="#bce1d5" stroke-width="2.5"/>
     <circle cx="31" cy="-23" r="6" fill="#efc58e"/>
-    <path d="M-6 34v12m12-12v12M-26 47h52" fill="none" stroke="#e6d3ed" stroke-width="2.5"/>
-    <path d="M27 43Q45 39 57 43L70 60Q73 69 64 70L54 64H33L23 70Q14 69 17 61Z" fill="#633e4f" stroke="#f0becf" stroke-width="2"/>
-    <path d="M29 54h12m-6-6v12m18-5h1m6-7h1" fill="none" stroke="#f5dce6" stroke-width="2.4"/>
+    <use href="#controller" fill="#633e4f"/>
+    <g fill="none" stroke="#e6d3ed" stroke-width="3.2" filter="url(#charcoal)">
+      <use href="#monitor"/>
+      <path d="M-6 34v12m12-12v12M-26 47h52"/>
+      <path d="M-45 11-30-4-13 8 9-20 38 10" stroke="#bce1d5"/>
+      <use href="#controller" stroke="#f0becf"/>
+      <path d="M29 54h12m-6-6v12m18-5h1m6-7h1" stroke="#f5dce6" stroke-width="2.8"/>
+    </g>
   </g>
   <g text-anchor="middle">
     <text x="126" y="278" fill="#f8edf6" font-size="30" font-weight="700">Record</text>
@@ -52,8 +66,12 @@
   </g>
 
   <g>
-    <path d="M291 102H625L689 164V403Q690 418 674 418H290Q274 419 274 401V118Q274 102 291 102Z" fill="#22212b" stroke="#cfbedb" stroke-width="2.5" filter="url(#pencil)"/>
-    <path d="M625 103v47q0 13 12 13h51Z" fill="url(#foil)" stroke="#d8cbdf" stroke-width="1.5"/>
+    <use href="#file" fill="#22212b"/>
+    <use href="#fold" fill="url(#foil)"/>
+    <g fill="none" stroke="#e2cde9" stroke-linejoin="round" filter="url(#charcoal)">
+      <use href="#file" stroke-width="3.5"/>
+      <use href="#fold" stroke-width="2.4"/>
+    </g>
     <text x="299" y="146" fill="#f9ecfa" font-size="31" font-weight="700">issue.ftape</text>
     <path d="M298 163H605" stroke="#756780" stroke-width="1.5"/>
     <rect x="539" y="175" width="58" height="208" rx="13" fill="#c9a7de" fill-opacity=".13"/>
@@ -89,16 +107,23 @@
     <text x="482" y="409" text-anchor="middle" fill="#e1d2e6" font-size="16">Channels on a shared frame timeline</text>
   </g>
 
-  <g transform="translate(826 148)" fill="none" stroke="#efc6dd" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" filter="url(#pencil)">
-    <rect x="-40" y="-22" width="60" height="47" rx="7" fill="#422a3d"/>
-    <path d="M-24-5h23m-23 10h14"/>
-    <path d="m1 17 8-3 32-31-6-6-32 31Z" fill="#d9a9c7"/>
-    <path d="m31-19 6 6"/>
+  <g transform="translate(826 148)" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#note" fill="#422a3d"/>
+    <use href="#pen" fill="#956480"/>
+    <g fill="none" stroke="#efc6dd" stroke-width="3.2" filter="url(#charcoal)">
+      <use href="#note"/>
+      <path d="M-24-5h23m-23 10h14"/>
+      <use href="#pen"/>
+      <path d="m31-19 6 6"/>
+    </g>
   </g>
-  <g transform="translate(826 290)" fill="none" stroke="#bde2d5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#pencil)">
-    <rect x="-36" y="-23" width="72" height="47" rx="8" fill="#263b39"/>
-    <path d="M-21-9-11 0-21 9M-4 9h20"/>
-    <path d="M-26-31h52" stroke-opacity=".46"/>
+  <g transform="translate(826 290)" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#terminal" fill="#263b39"/>
+    <g fill="none" stroke="#bde2d5" stroke-width="3.2" filter="url(#charcoal)">
+      <use href="#terminal"/>
+      <path d="M-21-9-11 0-21 9M-4 9h20"/>
+      <path d="M-26-31h52" stroke-opacity=".46"/>
+    </g>
   </g>
   <g text-anchor="middle">
     <text x="826" y="211" fill="#f8edf6" font-size="28" font-weight="700">QA marks</text>
