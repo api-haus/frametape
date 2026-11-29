@@ -147,6 +147,34 @@ and `.agents/scratch/passkey-sizing`. Use the checked-in standalone playback ins
 changing how a recording opens or how transport is mounted. It drives file selection and waits
 for the recorded playback completion marker.
 
+### Performance review prototype
+
+The owner accepted the raised button treatment in the Performance prototype. Action buttons use
+a lighter neutral face, a plain rim, a 2 CSS px corner radius, and a 4 CSS px base. Pressing
+moves the face 3 CSS px within a fixed hit area. Selected buttons sit inset. Keyboard focus has its own
+outline, and disabled buttons lose the raised base. A bright top bevel read as a colored tag.
+A shallow lower edge gave too little separation from the neighboring fields.
+
+The proposed view keeps the picture and transport on screen while moving from whole-take
+cadence to a selected range, source frame, thread, or GPU pass. The current reviewer steps
+between captured pictures. The proposal routes Performance stepping to the source-frame seek
+so frames with timing data remain reachable when a picture is missing. A separate GPU clock
+and duration-only rows reflect the available capture data. Product implementation and
+native, portal, and standalone integration checks are open.
+
+The local Chromium walkthrough exercised a brushed range, both ranking drilldowns, source
+stepping, a held picture, a timestamped GPU pass, and a duration-only take. In the incumbent
+reviewer, a direct source seek drew the original picture and showed the missing-picture status
+at the later source frame. Profiling reports corroborated the cadence and timing readings.
+The button probe checked the raised and pressed states, a click at the top edge, keyboard
+focus, selection, and disabled controls.
+
+For another Performance design review, choose a take with both picture and timing gaps and
+an older duration-only take. Check the range totals against the producer's profiler report.
+Seek to a pictured spike, step to a GPU-observed frame, and verify drawable pixels, picture
+provenance, and the pass clock. Capture controls at rest and held beside an input field at the
+same scale. Keep private fixtures, reports, and captures in local scratch.
+
 ## GitHub README
 
 The README at `129d3a4` opens with one embedded SVG. Install and agent setup follow, then the
