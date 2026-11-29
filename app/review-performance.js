@@ -290,8 +290,17 @@ export function mountPerformance({overview,detail,inspectButton,data,seek,bindPo
     return streaks.map(({spans,folded})=>{
       if (!folded) return rows(spans);
       const child = `${id}-${island+1}`;
-      const total = spans.reduce((sum,span)=>sum+duration(span),0);
-      return group(child,`Compound (${spans.length}) <span class="perf-value" title="Sum of hidden span durations">${ms(total)}</span>`,
+      let total = 0, min = Infinity, max = 0;
+      for (const span of spans) {
+        const value = duration(span);
+        total += value;
+        min = Math.min(min,value);
+        max = Math.max(max,value);
+      }
+      const low = min.toFixed(2), high = max.toFixed(2);
+      const range = low===high ? low : `${low}–${high}`;
+      const label = spans.length===1 ? 'Collapsed pass' : `Collapsed passes (${spans.length})`;
+      return group(child,`${label} · ${range}&nbsp;ms${spans.length===1?'':'&nbsp;each'} <span class="perf-value" title="Sum of hidden span durations">${ms(total)} total</span>`,
         spanRows(child,spans,duration,rows,next[island++]),true);
     }).join('');
   }
