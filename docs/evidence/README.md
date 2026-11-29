@@ -28,10 +28,10 @@ capture remain unverified; Linux/NVIDIA is the exercised hardware path.
 
 ## Reviewer usability
 
-The portal runs `a54468f`, which includes the recording-list and clipboard changes from
-`ea6f73a`. The closeout matched the running binary and served sign-in and catalog assets to
-the checkout. Chromium verified live link copying, File and View menus, and grouped playback
-after the catalog update. All 12 workspace tests passed.
+The portal release at `e16f276` includes the frame outliner, separate Properties inspector,
+and resizable Elements pane. CI passed for that revision, and the deployment check matched the
+running binary and served assets to the release. Live Chromium rendered video and exercised the
+pane. The visual style tiles at `eb47a37` passed local server and standalone checks.
 
 ### Controls
 
@@ -51,6 +51,11 @@ after the catalog update. All 12 workspace tests passed.
   each pane. A focused divider also accepts arrow keys for resizing and **Enter** to toggle.
   Manual pane preferences persist in the browser. Opening a recording on a narrow screen
   collapses the library for that view. The tab reopens it at its preferred width.
+- **Elements** lists marks on the current frame. Pick a row to edit the mark in **Properties**.
+  Resize or collapse Elements with its divider and chevron. In portrait it docks below the video,
+  with its own saved height. Arrowheads, width presets, stroke pattern, and fill use visual tiles
+  where applicable. **Dotted**, **Dashed**, and **Solid** appear in that order. New marks use
+  Solid. Arrow keys move within a focused tile group.
 - Select **Transform** and pick a mark. Use the box handles, drag a value label, or type in its
   field. The link between **W** and **H** locks proportions. Each drag commits one undo step.
 - Tap the active **Pen** again or use **Width** for line size. With a hover-capable stylus, pinch
@@ -107,6 +112,29 @@ Physical iPad Pencil input, Scribble, sustained 120 Hz sampling, and the updated
 iPad Safari remain unverified. The web reviewer receives stylus pointer events. Apple Pencil
 barrel double-tap and squeeze are native Apple APIs.
 
+### Elements and stroke styles
+
+The desktop and touch captures show `eb47a37` in Chromium at 1440×833 and 430×800 CSS px,
+with device scale 1 and frame 0 of the synthetic browser take. The desktop capture at
+`6bcc1c4` uses the same frame and viewport and shows the earlier Pattern menu and fill checkbox.
+The pane width and selected mark differ between the desktop captures.
+
+1. Open a disposable copy of the browser take with the local server. Repeat with
+   `web/app/frametape.html`. Confirm visible video, then draw a box and a horizontal arrow
+   on frame 0. Select both marks in turn using Elements and the canvas.
+2. Set the box to a 10 px dashed stroke, enable fill, and set opacity to 55%. Give the arrow
+   a 6 px dotted stroke and a triangle at its start. Verify the default Solid tile before
+   switching, check arrow-key selection and undo, and tap the tiles at portrait width.
+   Resize, collapse, and reopen the pane.
+3. Save and reopen each take. Confirm the box remains dashed and the arrow remains dotted.
+   Export the standalone recording copy. From the server copy, export frame 0 as PNG and
+   check distinct dots and gaps along the shaft against the untouched frame.
+
+Both Chromium reviewers passed these checks. The CLI frame export preserved distinct dots
+and gaps, and all 12 workspace tests passed. The local CDP plan and probe are in
+`.agents/scratch/pattern-order`. Rebuild the standalone model with `tools/build-web` whenever
+the annotation format changes, since the WebAssembly model serializes saved annotations.
+
 The local CDP scripts and test receipts sit under `.agents/scratch/menubar`,
 `.agents/scratch/transform-ux`, `.agents/scratch/editor-tools`, `.agents/scratch/library-status`,
 and `.agents/scratch/passkey-sizing`. Use the checked-in standalone playback instrument after
@@ -135,6 +163,10 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 - [Desktop reviewer before the layout changes](reviewer-controls-before.png)
 - [Desktop reviewer with the menus and grouped player](reviewer-controls-after.png)
 - [Touch reviewer with the File menu open](reviewer-controls-phone.png)
+- [Desktop Elements and visual style tiles](reviewer-elements.png)
+- [Portrait Elements and visual style tiles](reviewer-elements-touch.png)
+- [Excalidraw property control reference](https://github.com/excalidraw/excalidraw/blob/master/packages/excalidraw/actions/actionProperties.tsx)
+- [CI for the portal Elements release](https://github.com/api-haus/frametape/actions/runs/46203315266)
 - [Recording states in the portal](reviewer-recording-states.png)
 - [Passkey button before resizing](passkey-button-before.png)
 - [Passkey button after resizing](passkey-button-after.png)
