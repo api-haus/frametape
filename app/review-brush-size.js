@@ -1,5 +1,5 @@
 const minWidth=.001,maxWidth=.05;
-const presets=[.001,.0035,.0075,.015,.03];
+export const strokeWidthPresets=[.001,.0035,.0075,.015,.03];
 
 export function mountBrushSize({ink,button,pen,iconButton,mediaSize,read,write,persist,isBrush,isBusy}) {
   const doc=ink.ownerDocument,win=doc.defaultView;
@@ -30,7 +30,7 @@ export function mountBrushSize({ink,button,pen,iconButton,mediaSize,read,write,p
   const units=doc.createElement('span');
   units.textContent='px';
   controls.append(range,number,units);
-  const choices=presets.map(value=>{
+  const choices=strokeWidthPresets.map(value=>{
     const choice=doc.createElement('button'), dot=doc.createElement('span');
     choice.type='button';
     choice.append(dot);
@@ -54,9 +54,9 @@ export function mountBrushSize({ink,button,pen,iconButton,mediaSize,read,write,p
     number.min=(minWidth*short).toFixed(1);
     number.max=(maxWidth*short).toFixed(1);
     for (const [index,choice] of choices.entries()) {
-      choice.title=(presets[index]*short).toFixed(1)+' px';
+      choice.title=(strokeWidthPresets[index]*short).toFixed(1)+' px';
       choice.setAttribute('aria-label',choice.title);
-      choice.setAttribute('aria-pressed',String(Math.abs(width-presets[index])<.00005));
+      choice.setAttribute('aria-pressed',String(Math.abs(width-strokeWidthPresets[index])<.00005));
     }
     showPreview();
   }

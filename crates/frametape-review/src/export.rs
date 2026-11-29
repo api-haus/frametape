@@ -135,11 +135,16 @@ fn burn(
         let style = format!(
             "stroke=\"{ink}\" stroke-width=\"{stroke}\" stroke-opacity=\"{opacity}\" fill-opacity=\"{opacity}\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
         );
-        let dash = if appearance.dashed {
-            format!("stroke-dasharray=\"{} {}\"", stroke * 3.0, stroke * 2.0)
+        let dash = if appearance.dotted {
+            Some((0.1, 3.0))
+        } else if appearance.dashed {
+            Some((3.0, 2.0))
         } else {
-            String::new()
+            None
         };
+        let dash = dash.map_or_else(String::new, |(on, off)| {
+            format!("stroke-dasharray=\"{} {}\"", stroke * on, stroke * off)
+        });
         let fill = |colour: Option<frametape::Colour>| {
             colour.map_or_else(|| "none".into(), |[r, g, b]| format!("rgb({r},{g},{b})"))
         };

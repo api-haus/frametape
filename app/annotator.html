@@ -77,20 +77,23 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 #object-properties fieldset + fieldset { border-top:1px solid var(--line); padding-top:3px; }
 #object-properties legend { margin:0; padding:0 4px 2px 0; color:var(--dim); font-size:11px; font-weight:600; }
 .object-field { position:relative; display:grid; grid-template-columns:minmax(0,1fr) var(--value-width); align-items:center; gap:4px; min-height:var(--field-height); font-size:12px; }
-.object-field :is(input, select, textarea), .object-colour input[type=color] { min-width:0; min-height:var(--field-height); padding:1px 5px; border:1px solid var(--line); border-radius:3px; background:var(--bg); color:var(--fg); font:inherit; font-variant-numeric:tabular-nums; }
-.object-field select { cursor:pointer; }
-.object-field :is(input,select,textarea):focus-visible { outline:1px solid var(--accent); outline-offset:0; }
+.object-field > :is(input, textarea), .object-colour input[type=color] { min-width:0; min-height:var(--field-height); padding:1px 5px; border:1px solid var(--line); border-radius:3px; background:var(--bg); color:var(--fg); font:inherit; font-variant-numeric:tabular-nums; }
+.object-field > :is(input, textarea):focus-visible { outline:1px solid var(--accent); outline-offset:0; }
 .object-field input[type=number] { appearance:textfield; padding-inline-end:25px; text-align:end; }
 .object-field input::-webkit-inner-spin-button { appearance:none; }
 .object-unit { position:absolute; inset-inline-end:6px; color:var(--dim); font-size:10px; pointer-events:none; }
 .object-colour { display:grid; grid-template-columns:minmax(0,1fr) var(--swatch-width); align-items:center; gap:4px; }
 .object-colour .object-field { grid-template-columns:minmax(0,1fr) var(--hex-width); }
 .object-colour input[type=color] { width:100%; padding:2px; cursor:pointer; }
-.object-colour input:disabled { opacity:.5; cursor:default; }
-.object-fill { grid-template-columns:minmax(0,1fr) var(--hex-width) var(--swatch-width); }
-.object-fill .object-field:first-child { display:flex; flex-direction:row-reverse; justify-content:flex-end; cursor:pointer; }
-.object-fill .object-field:nth-child(2) { grid-template-columns:minmax(0,1fr); }
-.object-field input[type=checkbox] { min-height:auto; width:14px; height:14px; margin:0; }
+.object-field-wide { grid-template-columns:minmax(0,1fr); }
+.object-choices { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:3px; }
+.object-choices label { position:relative; display:grid; place-items:center; min-height:var(--field-height); border:1px solid var(--line); border-radius:3px; background:var(--bg); color:var(--dim); }
+.object-choices label:hover { background:var(--hover); color:var(--fg); }
+.object-choices label:has(:checked) { border-color:var(--edge); background:var(--selected-sheen); color:var(--accent); }
+.object-choices label:has(:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; }
+.object-choices input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.object-choices svg { width:min(24px,90%); height:16px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+.object-choices[data-mirror] svg { transform:scaleX(-1); }
 .object-field:has(textarea) { grid-template-columns:minmax(0,1fr); }
 .object-field textarea { resize:vertical; user-select:text; -webkit-user-select:text; }
 .object-empty { margin:0; padding:3px 8px 7px; color:var(--dim); font-size:12px; }
@@ -109,8 +112,7 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 @media(any-pointer:coarse) {
   #object-rail[data-axis=y] .pane-resizer::before { left:auto; right:50px; }
   #objects { --field-height:32px; --hex-width:82px; }
-  .object-field input[type=checkbox] { min-height:18px; width:18px; }
-  .object-field :is(input,select,textarea) { font-size:16px; }
+  .object-field > :is(input,textarea) { font-size:16px; }
 }
 #toolbar { display:flex; flex-direction:column; gap:2px; }
 #toolbar, #history { flex:none; }
@@ -240,7 +242,7 @@ const v = $('v'), ink = $('ink'), track = $('track'), label = $('label');
 const N = TAKE.frames, TOLERANCE = 0.015;
 const HOST = parent.frametapeHost;
 const { iconButton, mountTransform, mountBrushSize, mountOutliner, mountMarkProperties, baseMark,
-  markPoints, pixelMatrix, localPoint, worldPoint, arrowheads, colourHex:hex, colourRgb } = parent.frametapeEditorTools;
+  markPoints, pixelMatrix, localPoint, worldPoint, arrowheads, colourHex:hex, colourRgb, strokeDash } = parent.frametapeEditorTools;
 let revision = TAKE.revision, saving, savedDoc = JSON.stringify(MARKS);
 const DEFAULT_COLOUR = [255, 72, 72], DEFAULT_WIDTH = 0.0035, DEFAULT_TEXT_SIZE = 0.035;
 const TOOLS = [['transform','transform','Transform'], ['rectangle','rectangle','Box'], ['ellipse','ellipse','Oval'], ['brush','pen','Pen'], ['arrow','arrow','Arrow'], ['text','text','Text'], ['erase','erase','Erase']];
@@ -408,7 +410,8 @@ function paint(c, m, W, H, selected) {
   if (m.fill) { c.fillStyle = hex(m.fill); c.fill(); }
   c.strokeStyle = c.fillStyle = ink;
   c.lineWidth = w;
-  if (m.style?.dashed) c.setLineDash([3*w, 2*w]);
+  const dash = strokeDash(m.style, w);
+  if (dash) c.setLineDash(dash);
   c.stroke();
   if (m.mark === 'arrow') {
     c.setLineDash([]);
@@ -797,12 +800,12 @@ $('play').onclick = togglePlayback;
 function shortcut(e) {
   if (!N || e.defaultPrevented || e.isComposing || editing) return;
   if (e.key==='Escape' && transform.dragging) { transform.finish(true); e.preventDefault(); return; }
-  if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (e.target.closest?.('input:not([type=radio]), textarea, select, [contenteditable]')) return;
   const k = e.key, mod = (e.ctrlKey || e.metaKey) && !e.altKey;
   if (mod && k.toLowerCase() === 'z') { e.shiftKey ? step(redo, undo) : step(undo, redo); e.preventDefault(); }
   else if (mod && k.toLowerCase() === 'y') { step(redo, undo); e.preventDefault(); }
   else if (mod && k.toLowerCase() === 's') { HOST.saveMode==='draft'?exportCopy():window.frametapeFlush(); e.preventDefault(); }
-  else if (e.ctrlKey || e.metaKey || e.altKey || editingGesture()) return;
+  else if (e.ctrlKey || e.metaKey || e.altKey || editingGesture() || e.target.matches?.('input[type=radio]')) return;
   else if (k === ' ' && !e.target.closest?.('button:not(.take), a, summary')) {
     if (!e.repeat) togglePlayback();
     e.preventDefault();

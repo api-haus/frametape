@@ -47,6 +47,8 @@ fn default_text_size() -> f32 {
 pub struct StrokeStyle {
     pub opacity: u8,
     pub dashed: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dotted: bool,
 }
 
 impl Default for StrokeStyle {
@@ -54,6 +56,7 @@ impl Default for StrokeStyle {
         Self {
             opacity: 100,
             dashed: false,
+            dotted: false,
         }
     }
 }
