@@ -3,6 +3,7 @@ import {percentile, summarizeRange} from './performance-data.js';
 const TARGET_MS = 1000 / 60;
 const HOST_THREAD = 'Host callback thread';
 const SPAN_PREVIEW = 10;
+const MIN_FOLD_SPANS = 4;
 const COMPOUND_LIMIT = 5;
 const text = value => String(value).replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const ms = value => value == null ? 'Unavailable' : value.toFixed(2)+' ms';
@@ -248,46 +249,41 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     }
   });
 
-  const group = (id,label,body,compound=false) => `<details class="perf-group${compound?' perf-compound':''}" data-group="${id}"${groups.has(id)?' open':''}><summary>${label}</summary>${body}</details>`;
+  const group = (id,label,body,depth=0) => `<details class="perf-group${depth?' perf-compound':''}" data-group="${id}"${groups.has(id)?' open':''}${depth?` style="--fold-depth:${depth}"`:''}><summary>${label}</summary>${body}</details>`;
   const reading = (label, value) => `<p class="perf-reading">${label}<span class="perf-value">${value}</span></p>`;
   const list = entries => '<ul>'+entries.map(value=>'<li>'+value+'</li>').join('')+'</ul>';
 
-  function spanRows(id, entries, duration, rows, budget, selected) {
+  function spanRows(id, entries, duration, rows, budget, {selected,depth=1}={}) {
     if (!budget || entries.length<=SPAN_PREVIEW) return rows(entries);
     const ranked = entries.map((entry,index)=>({entry,index,ms:duration(entry)}))
       .sort((a,b)=>Number(b.entry===selected)-Number(a.entry===selected) || b.ms-a.ms);
     const threshold = ranked[Number(ranked[0].entry===selected)].ms/2;
-    const limit = Math.min(SPAN_PREVIEW,entries.length-2);
+    const limit = Math.min(SPAN_PREVIEW,entries.length-MIN_FOLD_SPANS);
     let count = Math.min(limit,Math.max(SPAN_PREVIEW/2,Math.ceil((entries.length-SPAN_PREVIEW)/budget)));
     while (count<limit && ranked[count].ms>=threshold) count++;
 
-    const visible = new Set();
-    let islands = 1, fit = 0;
+    const cuts = [-1,entries.length];
+    let folds = [];
     for (const {index} of ranked.slice(0,count)) {
-      const before = index>0 && !visible.has(index-1);
-      const after = index+1<entries.length && !visible.has(index+1);
-      islands += Number(before)+Number(after)-1;
-      visible.add(index);
-      if (islands<=budget) fit = visible.size;
+      cuts.splice(cuts.findIndex(end=>end>index),0,index);
+      const streaks = [];
+      let hidden = 0;
+      for (let cut=1; cut<cuts.length; cut++) {
+        const start = cuts[cut-1]+1, end = cuts[cut];
+        if (end-start<MIN_FOLD_SPANS) continue;
+        streaks.push({start,end});
+        hidden += end-start;
+      }
+      if (entries.length-hidden>SPAN_PREVIEW) break;
+      if (streaks.length<=budget) folds = streaks;
     }
-    if (!fit) return rows(entries);
-    for (const {index} of ranked.slice(fit,count)) visible.delete(index);
+    if (!folds.length) return rows(entries);
 
-    const streaks = [];
-    for (let start=0; start<entries.length;) {
-      const shown = visible.has(start);
-      let end = start+1;
-      while (end<entries.length && visible.has(end)===shown) end++;
-      const keep = !shown && end===start+1 && fit<SPAN_PREVIEW;
-      if (keep) fit++;
-      streaks.push({spans:entries.slice(start,end),folded:!shown&&!keep});
-      start = end;
-    }
-    const hidden = streaks.filter(streak=>streak.folded).map(streak=>streak.spans.length);
-    const next = distributeFolds(hidden,budget-hidden.length);
-    let island = 0;
-    return streaks.map(({spans,folded})=>{
-      if (!folded) return rows(spans);
+    const next = distributeFolds(folds.map(({start,end})=>end-start),budget-folds.length);
+    let body = '', cursor = 0;
+    for (const [island,{start,end}] of folds.entries()) {
+      body += rows(entries.slice(cursor,start));
+      const spans = entries.slice(start,end);
       const child = `${id}-${island+1}`;
       let total = 0, min = Infinity, max = 0;
       for (const span of spans) {
@@ -298,10 +294,11 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       }
       const low = min.toFixed(2), high = max.toFixed(2);
       const range = low===high ? low : `${low}–${high}`;
-      const label = spans.length===1 ? 'Collapsed pass' : `Collapsed passes (${spans.length})`;
-      return group(child,`${label} · ${range}&nbsp;ms${spans.length===1?'':'&nbsp;each'} <span class="perf-value" title="Sum of hidden span durations">${ms(total)} total</span>`,
-        spanRows(child,spans,duration,rows,next[island++]),true);
-    }).join('');
+      body += group(child,`Collapsed passes (${spans.length}) · ${range}&nbsp;ms&nbsp;each <span class="perf-value" title="Sum of hidden span durations">${ms(total)} total</span>`,
+        spanRows(child,spans,duration,rows,next[island],{depth:depth+1}),depth);
+      cursor = end;
+    }
+    return body + rows(entries.slice(cursor));
   }
 
   function cpuDetail(frame, encode, other, [encodeFolds,otherFolds]) {
@@ -350,7 +347,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     const summary = intervals ? '0 ms · First timed pass <span class="perf-value">'+ms(extent)+' · GPU clock</span>' : 'Recorded duration';
     const order = intervals ? numbered : numbered.sort((a,b)=>b.pass.duration-a.pass.duration);
     return group('gpu','GPU passes',`<p>${summary}</p>`+witness+
-      spanRows('gpu-compound',order,({pass})=>pass.duration,rows,folds,selected));
+      spanRows('gpu-compound',order,({pass})=>pass.duration,rows,folds,{selected}));
   }
 
   function contextDetail() {

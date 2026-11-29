@@ -55,7 +55,10 @@ body[data-review-dock=performance] {
 .perf-group { border-bottom:1px solid var(--line); padding:6px 0 }
 .perf-group .perf-group { margin-inline-start:10px; border-bottom:0 }
 .perf-group .perf-compound { margin-inline-start:0; padding-block-end:0 }
-.perf-compound > summary { margin-block-end:4px }
+.perf-compound > summary { margin-inline-start:calc((var(--fold-depth) - 1)*10px); margin-block-end:4px }
+.perf-compound > .perf-reading,.perf-compound > .perf-lane > span:first-child {
+  padding-inline-start:calc(var(--fold-depth)*10px);
+}
 .perf-group summary,.perf-rank summary { cursor:pointer; overflow-wrap:anywhere }
 .perf-group summary { font-weight:630 }
 .perf-group p { margin:4px 0; overflow-wrap:anywhere }
