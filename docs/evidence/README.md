@@ -11,7 +11,7 @@ project's MIT license. Actual desktop footage and raw desktop input stay private
 | Native Unreal | 8 source frames and 8 matching encoded pictures at configured 30 fps; HEVC Rext/yuv444p; captions checked on frames 0, 3 and 7; process exit 0 | Unreal take |
 | Browser | Real keyboard/pointer/text input, confirmed WebCodecs pictures and one ZIP bundle | Browser take |
 | Box3D | Real C++ producer: 60 render frames, 120 physics steps, 10,301 original recording bytes; independent Rust consumer retained bytes | Physics take |
-| Annotation app | Browser input exercised boxes, ellipses, arrows, brushes, text, transforms, undo and redo, an annotation range of frames 0–6, save, frame stepping and source-paced playback | App take, captures and reviewer checks |
+| Annotation app | Browser input exercised boxes, ellipses, arrows, brushes, text, transforms, undo and redo, an annotation range of frames 0–6, autosave, frame stepping and source-paced playback | App take, captures and reviewer checks |
 | Missing image | Repeated source frame remains blank with explicit notice; prior picture hidden | Missing-frame screenshot |
 | Concurrent save | Stale editor receives conflict; current archive preserved and authored draft retained | Stale-save screenshot |
 | Catalog | Name sorting, no-match search and narrow 640×900 px controls exercised; malformed annotations disable only their row while two valid recordings remain available | Narrow view and HTTP check |
@@ -94,6 +94,12 @@ popover only sees dismissal events in its own document, so the reviewer iframe a
 pointer and Escape dismissal to the catalog. The reviewer autosaves committed edits. For a
 persistence check, wait for **Saved in recording** or reopen the take and check the authored mark.
 
+The server-backed reviewer retained marks across a slow write, an immediate recording switch,
+reopening the same take, and undo. Linux WebKit drew the game frame and saved a new mark when the
+window closed before the autosave timer fired. The standalone reviewer drew the sample frame
+and exported the new mark. These checks exercised the black opalescent theme on the same
+review surfaces. Native Windows and macOS close behavior remains unverified.
+
 The desktop captures compare `768a516` and `00bd2ee` at 1440×840 CSS px with device scale 1.
 Both use the standalone HTML, frame 0 of the synthetic browser take, and a box drawn from
 (30%, 48%) to (65%, 70%) and rotated 20°. The earlier capture shows the action tiles and separate
@@ -126,9 +132,9 @@ The pane width and selected mark differ between the desktop captures.
    a 6 px dotted stroke and a triangle at its start. Verify the default Solid tile before
    switching, check arrow-key selection and undo, and tap the tiles at portrait width.
    Resize, collapse, and reopen the pane.
-3. Save and reopen each take. Confirm the box remains dashed and the arrow remains dotted.
-   Export the standalone recording copy. From the server copy, export frame 0 as PNG and
-   check distinct dots and gaps along the shaft against the untouched frame.
+3. Wait for autosave and reopen each take. Confirm the box remains dashed and the arrow remains
+   dotted. Export the standalone recording copy. From the server copy, export frame 0 as PNG
+   and check distinct dots and gaps along the shaft against the untouched frame.
 
 Both Chromium reviewers passed these checks. The CLI frame export preserved distinct dots
 and gaps, and all 12 workspace tests passed. The local CDP plan and probe are in
@@ -140,6 +146,32 @@ The local CDP scripts and test receipts sit under `.agents/scratch/menubar`,
 and `.agents/scratch/passkey-sizing`. Use the checked-in standalone playback instrument after
 changing how a recording opens or how transport is mounted. It drives file selection and waits
 for the recorded playback completion marker.
+
+## GitHub README
+
+The README at `129d3a4` opens with one embedded SVG. Install and agent setup follow, then the
+reviewer and frame export. The rally example uses synthetic footage. The annotated still and
+the zero-contact event in the handoff both came from the export for source frame 42.
+
+![Frametape diagram comparison showing the original geometric outlines and the final charcoal sketches of a rally still, QA pencil, and magnifier](readme-charcoal-comparison.webp)
+
+The comparison renders `567becb` and `129d3a4` with Chrome 154 at 922 CSS px image width and
+device scale 1. Displacement alone left small breaks in otherwise geometric outlines. Adding
+grain to the strokes and redrawing the silhouettes, arrows, and folded page gave the accepted
+charcoal look on the dark palette.
+
+For visual changes, render the SVG as an image in a GitHub-flavored Markdown preview at
+1250 and 390 CSS px. Verify it loads as the first image, the labels and connections remain
+readable, and the page fits both widths. After publishing, verify the rendered GitHub README
+and check that the installer discovers `frametape`.
+
+```bash
+npx skills add api-haus/frametape --list
+```
+
+The skill was also installed into scratch copies of the Codex and Claude Code skill folders.
+The CLI exported the annotated rally frame and its matching events.
+GitHub CI passed formatting and locked workspace tests on `129d3a4`.
 
 ## Reproduce inspection
 
@@ -174,6 +206,10 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 - [Apple button guidelines](https://developer.apple.com/design/human-interface-guidelines/buttons)
 - [Carbon button specifications](https://www.carbondesignsystem.com/building-blocks/core/components/button/specifications)
 - [Standalone playback instrument](../../tools/bench-player/browser.py)
+- [Project README](../../README.md)
+- [Recording diagram source](recording-streams.svg)
+- [Frametape agent skill](../../skills/frametape/SKILL.md)
+- [CI for the published README and reviewer changes](https://github.com/api-haus/frametape/actions/runs/46205005207)
 - [Photoshop Free Transform reference](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html)
 - [Missing-frame screenshot](missing-frame.png)
 - [Stale-save screenshot](stale-save.png)
