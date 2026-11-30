@@ -113,7 +113,7 @@ body[data-review-dock=performance] {
 }
 @media(max-width:520px) and (min-height:410px) {
   #stage:has(> #timing-pane[data-placement=docked]:not([hidden])) {
-    grid-template:"tools" auto "values" auto "picture" minmax(40px,1fr) "performance" minmax(0,40%)
+    grid-template:"tools" auto "values" auto "picture" minmax(54px,1fr) "performance" minmax(0,32%)
       "rail" auto "objects" minmax(0,min(32%,var(--objects-size,0px))) / minmax(0,1fr);
   }
 }

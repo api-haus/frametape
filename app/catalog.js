@@ -77,10 +77,11 @@ mountWindowMenu({menu:$('window-menu'),trigger:$('window-menu-button'),workspace
 const narrow=matchMedia('(max-width:680px)');
 let takeLoaded=false;
 narrow.addEventListener('change',workspace.refresh);
-workspace.attach('library',{element:$('library-slot'),bounds:main,
+const bindLibraryPointer=annotationPointers(document);
+workspace.attach('library',{element:$('library-slot'),bindPointer:bindLibraryPointer,bounds:main,dock:{element:main,edge:()=> 'left'},
   defaultMinimized:()=>libraryPane.legacyCollapsed ?? (takeLoaded && narrow.matches)});
 const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',
-  property:'--library-width',bindPointer:annotationPointers(document),
+  property:'--library-width',bindPointer:bindLibraryPointer,
   mode:()=>workspace.isDocked('library') && workspace.isVisible('library') ? 'open' : workspace.isFloating('library') ? 'floating' : 'closed',
   toggle:closed=>workspace.act('library',closed?'minimize':'show',false),
   limits:()=>{
