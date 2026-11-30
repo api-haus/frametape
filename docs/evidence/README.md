@@ -183,7 +183,7 @@ restart, pin the build and CI verdict to the same commit and retain the previous
 rollback. After the restart, verify the running executable, served module, and a real timing
 response through the owner socket.
 
-## GitHub README
+## GitHub README rally example
 
 The README at `129d3a4` opens with one embedded SVG. Install and agent setup follow, then the
 reviewer and frame export. The rally example uses synthetic footage. The annotated still and
@@ -196,10 +196,8 @@ device scale 1. Displacement alone left small breaks in otherwise geometric outl
 grain to the strokes and redrawing the silhouettes, arrows, and folded page gave the accepted
 charcoal look on the dark palette.
 
-For visual changes, render the SVG as an image in a GitHub-flavored Markdown preview at
-1250 and 390 CSS px. Verify it loads as the first image, the labels and connections remain
-readable, and the page fits both widths. After publishing, verify the rendered GitHub README
-and check that the installer discovers `frametape`.
+The visual check for that revision rendered the SVG as the first image in a GitHub-flavored
+Markdown preview at 1250 and 390 CSS px and checked label readability and page fit.
 
 ```bash
 npx skills add api-haus/frametape --list
@@ -245,6 +243,8 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 - [Standalone playback instrument](../../tools/bench-player/browser.py)
 - [Project README](../../README.md)
 - [Recording diagram source](recording-streams.svg)
+- [Historical rally reviewer screenshot](readme-game-review.webp)
+- [Historical rally handoff screenshot](readme-agent-handoff.webp)
 - [Frametape agent skill](../../skills/frametape/SKILL.md)
 - [CI for the published README and reviewer changes](https://github.com/api-haus/frametape/actions/runs/46205005207)
 - [Photoshop Free Transform reference](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html)
