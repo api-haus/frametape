@@ -60,6 +60,21 @@ falls within recorded frame interval, dropped images are marked, original attach
 and agent export includes matching marked images/channel data. Do not publish desktop footage
 or imported private captures.
 
+## Private portal QA delivery
+
+Use the live portal when that is where the owner will test the reviewer.
+
+1. Read `refs/frametape/portal` and match the running executable to that release receipt.
+   When a device shows no change, check the served viewport and modules against the candidate
+   before investigating browser behavior.
+2. Freeze the scoped patch on the live revision. Verify the candidate with real browser input
+   and drawable pixels. Keep a rollback executable.
+3. After installing, match the running executable and served files to the candidate. Exercise
+   the changed interaction alongside existing gestures, timing, and picture coverage. Advance
+   the portal ref after the live smoke passes.
+4. Record the installed revision and QA URL. Track owner-device results and standalone
+   verification independently of portal delivery.
+
 ## Related documentation
 
 - [Public recording and annotation evidence](evidence/README.md)

@@ -214,6 +214,39 @@ For a later review, pair the original stream probe with the manifest and the sel
 frame event. Step across a held picture and a telemetry gap. Repeat the timing and gesture
 smoke after installation and keep the live artifact receipt separate from owner acceptance.
 
+### Timeline gestures and compact pane controls
+
+Commits `697fe38` and `c292734` add in-app zoom and pan to the Performance chart and
+annotation timeline. Zoom preserves the selected profiler range. Desktop and touch-emulated
+Chromium kept browser scale at 1× and sought source frames on a 2,360-frame take. The owner's
+first iPadOS Safari test reached the previous portal build, which returned 404 for both gesture
+modules. Release `93dec8b` installed the gesture changes.
+
+Commit `1d6b8d7` puts docked actions into the existing Recordings, Elements, Properties,
+Timeline, and Performance rows. Picture uses a corner overlay. Floating panes keep draggable
+titles. The owner accepted the compact layout in the session.
+
+Release `bd5d88d` carries these changes on top of `88bf17d`. In Chromium at 1440, 1024,
+390, and 320 CSS px, the compact controls remained reachable. At 390 CSS px the Performance
+actions shared the tab row. The walkthrough also verified drag, redock, Escape, keyboard focus,
+and drawable playback. The live executable and served modules matched the release. Live
+Chromium checked chart zoom and reset, Take details, a drawable held picture, and span
+unfolding from ten preview rows to 52 encoding rows.
+The workspace suite passed before the final pointer-capture correction, which passed the
+frozen release build and browser walkthrough.
+
+Chromium sometimes dropped pointer capture with the mouse button still held. The input trace
+showed the document still receiving moves. Docked controls stay attached through the drag,
+and document-owned drags continue while those events arrive.
+
+![Compact reviewer at 390 CSS px with pane controls in the Performance tab row](reviewer-compact-controls-phone.webp)
+
+For owner QA, reload the portal in iPadOS Safari. Pinch over the picture and confirm the page
+stays at the same scale. Pinch and pan over Performance and Timeline, then tap a visible sample.
+Drag an inline handle out and redock it. Physical Safari verification on this revision remains
+open. Disk I/O interrupted standalone regeneration and the final workspace rerun for the
+compact revision.
+
 ## GitHub README rally example
 
 The README at `129d3a4` opens with one embedded SVG. Install and agent setup follow, then the
@@ -249,6 +282,7 @@ frametape export docs/evidence/app-qa.ftape app-frames --frames 0,5,15
 
 ## Related Documentation
 
+- [Private portal QA delivery](../delivery.md)
 - [CI for the Performance release](https://github.com/api-haus/frametape/actions/runs/46322721899)
 - [Aggregate results](results.json)
 - [Unreal take](unreal-video.ftape)
