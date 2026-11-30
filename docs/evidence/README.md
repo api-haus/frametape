@@ -183,6 +183,18 @@ restart, pin the build and CI verdict to the same commit and retain the previous
 rollback. After the restart, verify the running executable, served module, and a real timing
 response through the owner socket.
 
+### Span folding
+
+The frame inspector previews up to ten spans at a time. Runs of four or more can fold in
+place, with **Small passes** showing the count, per-pass duration range, and combined time.
+Shorter runs stay inline. Expanded labels indent and GPU timing bars share the same scale.
+
+A pane deployment based on public main dropped folding from the private portal. Release
+`f4c890a` restored it on top of the live gesture revision `93dec8b`. The running binary and
+served assets matched the frozen build, and locked workspace tests passed. The live Chromium
+walkthrough verified the dock handle, chart zoom and reset, a drawable frame, and one unfold
+from ten preview rows to the full 52 encoding rows. Owner Safari QA remains open.
+
 ## GitHub README rally example
 
 The README at `129d3a4` opens with one embedded SVG. Install and agent setup follow, then the
