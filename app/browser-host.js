@@ -87,7 +87,7 @@ export class BrowserReviewHost {
  }
  async reviewHTML(id){
   const row=this.row(id),{manifest,frames,annotations}=row.info;
-  const data={id,stem:row.name.replace(/\.ftape$/i,''),frames:frames.length,timeline:frames,channels:manifest.channels,revision:row.revision};
+  const data={id,stem:row.name.replace(/\.ftape$/i,''),frames:frames.length,timeline:frames,channels:manifest.channels,metadata:manifest.metadata,revision:row.revision};
   const html=FRAMETAPE_REVIEW.replace(/__DATA__|__MARKS__/g,token=>token==='__DATA__'?inline(data):inline(annotations));
   return html;
  }

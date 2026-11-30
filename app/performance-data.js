@@ -1,11 +1,28 @@
 const NS_PER_MS = 1e6;
+const FRAME_TELEMETRY = 'raycat:frame-telemetry:v1';
 const timingSchemas = new Map([
-  ['raycat:frame-telemetry:v1', 'cpu'],
+  [FRAME_TELEMETRY, 'cpu'],
   ['raycat:gpu-pass-timing:v1', 'duration'],
   ['raycat:gpu-pass-timing:v2', 'interval'],
 ]);
 const nonnegative = value => Number.isFinite(value) && value >= 0;
 const milliseconds = value => nonnegative(value) ? value / NS_PER_MS : null;
+
+function atSourceFrame(timeline, event) {
+  const frame = timeline[event.frame];
+  return frame && frame.timestamp_ns === event.timestamp_ns;
+}
+
+export function frameTelemetry(take, readEvents) {
+  const channels = new Set(take.channels.filter(channel=>channel.schema === FRAME_TELEMETRY).map(channel=>channel.id));
+  if (!channels.size) return null;
+  return async (frame, signal) => {
+    const events = await readEvents({frame,signal});
+    signal.throwIfAborted();
+    return events.findLast(event=>event.frame === frame && channels.has(event.channel) &&
+      atSourceFrame(take.timeline,event))?.data;
+  };
+}
 
 function cpuTiming(data) {
   const elapsed = milliseconds(data.callback_ns);
@@ -104,8 +121,7 @@ export function performanceData(take, readEvents) {
     const events = await readEvents({channels:[...timing.keys()],signal});
     signal.throwIfAborted();
     for (const event of events) {
-      const source = take.timeline[event.frame];
-      if (!source || source.timestamp_ns !== event.timestamp_ns || !event.data) continue;
+      if (!atSourceFrame(take.timeline,event) || !event.data) continue;
       const schema = timing.get(event.channel);
       if (!schema) continue;
       const frame = frames[event.frame];

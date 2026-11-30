@@ -11,6 +11,7 @@ import {iconButton} from './review-icons.js';
 import {mountBrushSize} from './review-brush-size.js';
 import {mountPerformance} from './review-performance.js';
 import {performanceData} from './performance-data.js';
+import {mountEnvironment} from './review-environment.js';
 import * as objects from './review-objects.js';
 import * as transforms from './review-transform.js';
 export function mount(host){
@@ -27,6 +28,7 @@ window.frametapePreventPageZoom=preventPageZoom;
 window.frametapeTimeline={timelineGestures,timelineViewport};
 window.frametapeSplitPane=mountSplitPane;
 window.frametapePerformance=({take,readEvents,...view})=>mountPerformance({...view,data:performanceData(take,readEvents)});
+window.frametapeEnvironment=mountEnvironment;
 window.frametapeEditorTools={...transforms,...objects,iconButton,mountBrushSize};
 for(const trigger of document.querySelectorAll('#commands > button:not(#window-menu-button)')){
   const menu=$(trigger.getAttribute('popovertarget'));

@@ -252,6 +252,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
       <button id="last" type="button" title="Last frame (End)">Last frame</button>
     </div>
     <span id="clock"></span><span id="status" role="status"></span>
+    <button id="take-details-trigger" class="take-details-trigger" type="button">Take details</button>
   </div>
   <nav id="review-views" aria-label="Review view" hidden>
     <button id="view-timeline" class="review-action" type="button" aria-pressed="true" aria-controls="track">Timeline</button>
@@ -324,10 +325,14 @@ function layout() {
   if (track.height !== trackHeight) track.height = trackHeight;
   if (editing) placeLabel();
   brushSize.sync();
+  environment.layout();
   draw();
 }
 
 let player, performanceView, displayedFrame=-1, pictureCoverage='';
+const environment = parent.frametapeEnvironment({
+  trigger:$('take-details-trigger'),take:TAKE,readEvents:options=>HOST.events(TAKE.id,options),
+});
 function seek(f) {
   if (!N) return;
   player.seekSource(f);
@@ -335,7 +340,11 @@ function seek(f) {
 function setPlaying(on) { if(on)player?.play();else player?.pause(); }
 player = N ? new parent.FrametapeVideoPlayer({
   video:v, frames:TAKE.timeline, preview:$('decoded-frame'), prefetch:new parent.FrametapeDecodedFrames({document}),
-  open:(compatible,signal)=>HOST.video(TAKE.id,compatible,signal),
+  open:async (compatible,signal)=>{
+    const media=await HOST.video(TAKE.id,compatible,signal);
+    if (!signal.aborted) environment.picture(media.picture_size);
+    return media;
+  },
   onPosition:({index,missing,picture,uncovered,sourceTimeNs})=>{
     const changed=displayedFrame!==index;displayedFrame=cur=index;positionNs=sourceTimeNs;
     if (selection && !readMark(selection)) selection = null;
@@ -343,10 +352,10 @@ player = N ? new parent.FrametapeVideoPlayer({
     v.style.visibility=uncovered?'hidden':'visible';
     pictureCoverage=uncovered?'No captured picture at this position':missing?'No captured picture at this position · holding recorded picture '+picture:'';
     $('coverage').textContent=pictureCoverage;
-    if(changed){draw();performanceView?.position(index);}
+    if(changed){draw();performanceView?.position(index);environment.position(index);}
   },
   onState:state=>{
-    playing=state.playing;performanceView?.playback(playing);iconButton($('play'),playing?'pause':'play',playing?'Pause':'Play','Play / pause (Space)');
+    playing=state.playing;performanceView?.playback(playing);environment.playback(playing);iconButton($('play'),playing?'pause':'play',playing?'Pause':'Play','Play / pause (Space)');
     ink.style.pointerEvents=state.seeking||state.loading?'none':'';
     ink.style.visibility=state.seeking||state.loading?'hidden':'visible';
     if(state.message)$('coverage').textContent=state.message;
@@ -355,7 +364,7 @@ player = N ? new parent.FrametapeVideoPlayer({
     layout();
   }
 }) : null;
-addEventListener('pagehide',()=>{player?.dispose();performanceView?.dispose();});
+addEventListener('pagehide',()=>{player?.dispose();performanceView?.dispose();environment.dispose();});
 
 // Marks.
 function segment(p, a, b) {
@@ -949,6 +958,7 @@ const reviewPane=parent.frametapeSplitPane({
 });
 function paintWorkspace() {
   const maximized=workspace.maximum()!==null;
+  if (maximized) environment.dismiss();
   for (const element of [transport,views,objectRail,$('timeline-rail')]) element.inert=maximized;
   const inspector=workspace.isVisible('properties');
   if (transformValues.parentElement!==(inspector?transformDetails:transformHome)) {
@@ -1001,6 +1011,6 @@ const stageResize = new ResizeObserver(layout);
 stageResize.observe($('surface'));
 stageResize.observe(track);
 $('status').textContent = HOST.saveMode==='draft'?'Local browser review · original file unchanged':'Annotations saved in recording';
-if (!N) { document.querySelectorAll('#toolbar button,#transport button').forEach((b) => b.disabled = true); ink.style.pointerEvents = 'none'; }
+if (!N) { document.querySelectorAll('#toolbar button,#playback-controls button').forEach((b) => b.disabled = true); ink.style.pointerEvents = 'none'; }
 layout(); if(!N)$('coverage').textContent='This recording contains channel events without video';
 </script>

@@ -377,6 +377,6 @@ fn prepare(
     Ok(Some(Playback {
         path: source,
         mime,
-        descriptor: json!({"times":times,"source_offset_ns":plan.source_offset_ns,"duration":plan.duration,"compatible":mode=="compatible"}),
+        descriptor: json!({"times":times,"source_offset_ns":plan.source_offset_ns,"duration":plan.duration,"compatible":mode=="compatible","picture_size":{"width":media.width,"height":media.height}}),
     }))
 }

@@ -84,9 +84,11 @@ export class BrowserMedia {
     const copy=['h264','hevc'].includes(info.streams?.[0]?.codec_name);
     if(!copy)info=await probe(path,true);
     const planText=row.state.media_plan(JSON.stringify(info)),plan=JSON.parse(planText);
+    const {width,height}=info.streams[0];
+    const picture_size={width,height};
     if(plan.original&&!compatible){
      const times=(copy?info.packets.map(p=>Number(p.pts_time)):info.frames.map(f=>Number(f.best_effort_timestamp_time))).sort((a,b)=>a-b);
-     return {blob:new Blob([file],{type:plan.original_mime}),times,source_offset_ns:plan.source_offset_ns,duration:plan.duration,compatible:false};
+     return {blob:new Blob([file],{type:plan.original_mime}),times,source_offset_ns:plan.source_offset_ns,duration:plan.duration,compatible:false,picture_size};
     }
     const encode=compatible||!plan.copy;
     const args=['-hide_banner','-loglevel','error','-y'];if(encode)args.push('-r',String(count/plan.duration));args.push('-i',path,'-map','0:v:0','-an');
@@ -97,7 +99,7 @@ export class BrowserMedia {
     const outputProbe=await probe('/playback.mp4');
     const times=JSON.parse(row.state.verify_media(planText,JSON.stringify(outputProbe)));
     const data=await ffmpeg.readFile('/playback.mp4');await ffmpeg.deleteFile('/playback.mp4');
-    return {blob:new Blob([data],{type:'video/mp4'}),times,source_offset_ns:plan.source_offset_ns,duration:plan.duration,compatible:encode};
+    return {blob:new Blob([data],{type:'video/mp4'}),times,source_offset_ns:plan.source_offset_ns,duration:plan.duration,compatible:encode,picture_size};
    }).catch(error=>{this.videos.delete(key);throw error});
    this.videos.set(key,prepared);
    while(this.videos.size>2)this.videos.delete(this.videos.keys().next().value);

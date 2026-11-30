@@ -391,6 +391,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
         "host.js" => Some(include_str!("../../../app/host.js")),
         "player.js" => Some(include_str!("../../../app/player.js")),
         "review-performance.js" => Some(include_str!("../../../app/review-performance.js")),
+        "review-environment.js" => Some(include_str!("../../../app/review-environment.js")),
         "performance-data.js" => Some(include_str!("../../../app/performance-data.js")),
         "decoded-frames.js" => Some(include_str!("../../../app/decoded-frames.js")),
         "video-decoder.js" => Some(include_str!("../../../app/video-decoder.js")),
@@ -585,7 +586,7 @@ fn prepared(request: Request, library: &Library, parts: &[&str], path: PathBuf) 
                             &json!({"manifest":tape.manifest,"frames":frames,"annotations":marks,"revision":key}),
                         );
                     }
-                    let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"channels":tape.manifest.channels,"revision":key});
+                    let data = json!({"stem":path.file_stem().unwrap().to_string_lossy(),"id":parts[1],"frames":frames.len(),"timeline":frames,"channels":tape.manifest.channels,"metadata":tape.manifest.metadata,"revision":key});
                     let template = apply_review_theme(include_str!("../../../app/annotator.html"));
                     let (before, rest) = template.split_once("__DATA__").unwrap();
                     let (middle, after) = rest.split_once("__MARKS__").unwrap();

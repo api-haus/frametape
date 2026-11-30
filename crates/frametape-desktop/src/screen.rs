@@ -73,7 +73,7 @@ impl Picture {
 
 #[derive(Default)]
 struct State {
-    outputs: Vec<(wl_output::WlOutput, String)>,
+    outputs: Vec<Output>,
     manager: Option<manager::ZwlrScreencopyManagerV1>,
     window_manager: Option<window_manager::HyprlandToplevelExportManagerV1>,
     shm: Option<wl_shm::WlShm>,
@@ -84,6 +84,19 @@ struct State {
     inverted: bool,
     ready: Option<u64>,
     failure: Option<String>,
+}
+
+struct Output {
+    proxy: wl_output::WlOutput,
+    name: String,
+    mode: Option<DisplayMode>,
+}
+
+#[derive(Clone, Copy)]
+pub struct DisplayMode {
+    pub width: i32,
+    pub height: i32,
+    pub refresh_millihz: i32,
 }
 
 pub struct Screen {
@@ -133,22 +146,21 @@ impl Screen {
         let selected = state
             .outputs
             .iter()
-            .find(|(_, name)| output_name.is_some_and(|wanted| wanted == name));
-        let (output, name) = if output_name.is_some() {
+            .find(|output| output_name.is_some_and(|wanted| wanted == output.name));
+        let output = if output_name.is_some() {
             selected
         } else if state.outputs.len() == 1 {
             state.outputs.first()
         } else {
             None
         }
-        .cloned()
         .ok_or_else(|| {
             io::Error::other(format!(
                 "select --output; available: {}",
                 state
                     .outputs
                     .iter()
-                    .map(|(_, n)| n.as_str())
+                    .map(|output| output.name.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
             ))
@@ -156,11 +168,20 @@ impl Screen {
         Ok(Self {
             connection,
             queue,
-            state,
-            output: Some(output),
+            output: Some(output.proxy.clone()),
             window: None,
-            name,
+            name: output.name.clone(),
+            state,
         })
+    }
+
+    pub fn display_mode(&self) -> Option<DisplayMode> {
+        let proxy = self.output.as_ref()?;
+        self.state
+            .outputs
+            .iter()
+            .find(|output| &output.proxy == proxy)?
+            .mode
     }
 
     pub fn capture(&mut self) -> io::Result<Picture> {
@@ -272,9 +293,11 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
         } = event
         {
             match interface.as_str() {
-                "wl_output" => state
-                    .outputs
-                    .push((registry.bind(name, version.min(4), qh, ()), String::new())),
+                "wl_output" => state.outputs.push(Output {
+                    proxy: registry.bind(name, version.min(4), qh, ()),
+                    name: String::new(),
+                    mode: None,
+                }),
                 "wl_shm" => state.shm = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_screencopy_manager_v1" if version >= 3 => {
                     state.manager = Some(registry.bind(name, 3, qh, ()))
@@ -297,10 +320,24 @@ impl Dispatch<wl_output::WlOutput, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_output::Event::Name { name } = event {
-            if let Some((_, held)) = state.outputs.iter_mut().find(|(o, _)| o == output) {
-                *held = name;
+        let Some(output) = state.outputs.iter_mut().find(|held| &held.proxy == output) else {
+            return;
+        };
+        match event {
+            wl_output::Event::Name { name } => output.name = name,
+            wl_output::Event::Mode {
+                flags: WEnum::Value(flags),
+                width,
+                height,
+                refresh,
+            } if flags.contains(wl_output::Mode::Current) && width > 0 && height > 0 => {
+                output.mode = Some(DisplayMode {
+                    width,
+                    height,
+                    refresh_millihz: refresh,
+                });
             }
+            _ => (),
         }
     }
 }

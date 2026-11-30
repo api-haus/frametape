@@ -68,7 +68,7 @@ pub fn record(
     };
     let mut writer = TapeWriter::create_recording(
         &journal,
-        json!({"host":"desktop","target":metadata,"output":screen.name,"clock":"CLOCK_MONOTONIC","video_fps":options.fps,"capture":"wayland-shm","input_scope":"desktop-global"}),
+        json!({"host":"desktop","target":metadata,"output":screen.name,"clock":"CLOCK_MONOTONIC","video_fps":options.fps,"capture":"wayland-shm","input_scope":"desktop-global","os":std::env::consts::OS,"cpu_arch":std::env::consts::ARCH}),
     )?;
     writer.register(Channel {
         id: "video".into(),
@@ -105,7 +105,10 @@ pub fn record(
         Some(InputRecorder::start(options.input, &input_path, epoch)?)
     };
     let info = encoder.info();
-    writer.event(&Event {frame:None,timestamp_ns:0,channel:"capture".into(),data:json!({"epoch_ns":epoch,"encoder":info.name,"hardware":info.hardware,"pixel_format":info.pixel_format,"chroma":info.chroma,"quality":format!("{:?}",info.quality),"width":first.width,"height":first.height})})?;
+    let display_mode = screen.display_mode().map(|mode| {
+        json!({"width":mode.width,"height":mode.height,"refresh_millihz":mode.refresh_millihz})
+    });
+    writer.event(&Event {frame:None,timestamp_ns:0,channel:"capture".into(),data:json!({"epoch_ns":epoch,"encoder":info.name,"hardware":info.hardware,"pixel_format":info.pixel_format,"chroma":info.chroma,"quality":format!("{:?}",info.quality),"width":first.width,"height":first.height,"display_mode":display_mode})})?;
     eprintln!(
         "recording {} using {} ({}); Ctrl+C stops",
         screen.name, info.name, info.chroma
