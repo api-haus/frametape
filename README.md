@@ -6,6 +6,8 @@
 
 [Install](#install-frametape) · [Agent skill](#add-the-agent-skill) · [Integrate](#use-it-in-your-project) · [Recording format](docs/format.md)
 
+![One .ftape aligns frames, input, simulation, telemetry, and profiling. QA marks frame 42 and a coding agent inspects the same frame.](./docs/evidence/recording-streams.svg)
+
 ## Install Frametape
 
 **Linux CLI** · [Build and capture requirements](docs/usage.md#install-and-capture)
