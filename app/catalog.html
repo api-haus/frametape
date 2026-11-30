@@ -33,6 +33,7 @@ main{--library-default:270px;display:grid;grid-template-columns:var(--library-wi
 .take-status[data-state=new]::before { background:currentColor; }
 .take-status[data-state=annotated] { color:var(--annotated); }
 .take-status[data-state=annotated]::before { border-radius:1px; background:currentColor; }
+main:has(> #library-slot[data-pane-dragging]) #viewer iframe,
 #library-rail[data-dragging] + #viewer iframe{pointer-events:none}
 main[data-editor-max] { grid-template-columns:0 0 minmax(0,1fr); }
 main[data-editor-max] > :is(#library-slot,#library-rail) { visibility:hidden; }

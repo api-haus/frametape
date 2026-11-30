@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overflow:hidden; }
 body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,var(--review-default-height,min(150px,26dvh))); }
-#stage { grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / var(--tools-width,66px) minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
+#stage { --tools-width:78px; grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / var(--tools-width,66px) minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
 #picture-pane { grid-area:picture; }
 #surface { position:relative; flex:1; min-height:0; overflow:hidden; background:var(--canvas); }
 #tools-pane { grid-area:tools; }
@@ -157,6 +157,8 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   #properties-pane[data-placement=docked] { grid-area:inspector; border-top:0; border-inline-start:1px solid var(--line); }
   #objects:not(:has(> #properties-pane[data-placement=docked]:not([hidden]))) #element-pane { grid-column:1/-1; }
   #objects:not(:has(> #element-pane[data-placement=docked]:not([hidden]))) #properties-pane { grid-column:1/-1; }
+  #picture-pane[data-placement=docked] { position:relative; }
+  #picture-pane[data-placement=docked] > .pane-title { position:absolute; z-index:2; inset:0 0 auto auto; }
   #tools-panel { flex-direction:row; gap:4px; padding:3px 4px; border-inline-end:0; border-bottom:1px solid var(--line); }
   #toolbar { flex:1; flex-direction:row; flex-wrap:wrap; gap:2px; }
   #toolbar input[type=color] { width:28px; }
@@ -780,14 +782,16 @@ const portrait=matchMedia('(max-width:520px) and (min-height:410px)');
 const wide=matchMedia('(min-width:760px)');
 const outlinerPanes=['elements','properties'];
 const inDock=id=>workspace.isDocked(id) && workspace.isVisible(id);
-const attachPane=(id,element,options)=>workspace.attach(id,{element:$(element),...options});
+const attachPane=(id,element,options)=>workspace.attach(id,{element:$(element),bindPointer,...options});
+const stageDock=edge=>({element:stage,edge});
+const outlinerDock=stageDock(()=>portrait.matches?'bottom':'right');
 let lastOutliner=outlinerPanes;
 const defaultOutliner=()=>elementsPane.legacyCollapsed ?? !wide.matches;
 const attachments=[
-  attachPane('picture','picture-pane'),
-  attachPane('tools','tools-pane'),
-  attachPane('elements','element-pane',{defaultMinimized:defaultOutliner}),
-  attachPane('properties','properties-pane',{defaultMinimized:defaultOutliner,
+  attachPane('picture','picture-pane',{dock:stageDock(()=> 'center')}),
+  attachPane('tools','tools-pane',{dock:stageDock(()=>portrait.matches?'top':'left')}),
+  attachPane('elements','element-pane',{defaultMinimized:defaultOutliner,dock:outlinerDock}),
+  attachPane('properties','properties-pane',{defaultMinimized:defaultOutliner,dock:outlinerDock,
     dockVisible:()=>workspace.isExplicitlyShown('properties') || $('object-list-empty').hidden}),
 ];
 const elementsPane=parent.frametapeSplitPane({
@@ -909,15 +913,17 @@ function dockTab() {
   if (workspace.isDocked(reviewTab)) return reviewTab;
   return reviewTab==='performance'?'timeline':hasPerformance?'performance':'timeline';
 }
+const reviewDock={element:document.body,edge:()=> 'bottom'};
 attachments.push(attachPane('timeline','timeline-pane',{
-  defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
+  dock:reviewDock,defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
   dockVisible:()=>dockTab()==='timeline',onShow:()=>selectView('timeline'),
 }));
 if (hasPerformance) {
   attachments.push(attachPane('performance','performance-pane',{
-    defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
+    dock:reviewDock,defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
     dockVisible:()=>dockTab()==='performance',onShow:()=>selectView('performance'),
   }),attachPane('timing','timing-pane',{
+    dock:stageDock(()=>matchMedia('(max-width:760px)').matches?'bottom':'right'),
     defaultMinimized:()=>true,dockVisible:()=>reviewTab==='performance',
     onShow:()=>{if (workspace.isDocked('timing')) selectView('performance');},
   }));
@@ -933,7 +939,8 @@ const reviewPane=parent.frametapeSplitPane({
   toggle:closed=>workspace.act(dockTab(),closed?'minimize':'show',false),
   limits:() => {
     const max = Math.floor(document.body.clientHeight * .72);
-    const controls=transport.offsetHeight+views.offsetHeight;
+    const title=$(dockTab()+'-pane').querySelector('.pane-title');
+    const controls=transport.offsetHeight+views.offsetHeight+title.offsetHeight;
     const min=dockTab()==='performance'
       ? Math.max(controls+60,Math.min(335,Math.floor(document.body.clientHeight*.42)))
       : controls+(document.body.clientHeight<380 ? 26 : 44);
