@@ -288,7 +288,7 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
   #objects { --field-height:32px; --hex-width:82px; }
   .object-field > :is(input,textarea) { font-size:16px; }
 }
-#toolbar { display:flex; flex-direction:column; gap:2px; }
+#toolbar, #ink-tools { display:flex; flex-direction:column; gap:2px; }
 #toolbar, #history { flex:none; }
 #toolbar button, #history button { border-color:transparent; background:transparent; }
 #toolbar button:not(:disabled):hover, #history button:not(:disabled):hover { background:var(--hover); }
@@ -328,7 +328,9 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   #picture-pane[data-placement=docked] { position:relative; }
   #picture-pane[data-placement=docked] > .pane-title { position:absolute; z-index:2; inset:0 0 auto auto; }
   #tools-panel { flex-direction:row; gap:4px; padding:3px 4px; border-inline-end:0; border-bottom:1px solid var(--line); }
-  #toolbar { flex:1; flex-direction:row; flex-wrap:wrap; gap:2px; }
+  #toolbar { flex:1; flex-direction:row; flex-wrap:wrap; column-gap:0; }
+  #ink-tools { flex-direction:row; }
+  #toolbar button.icon-button { min-inline-size:24px; padding-inline:3px; }
   #toolbar input[type=color] { width:28px; }
   #history { align-self:start; border-top:0; border-inline-start:1px solid var(--line); padding:0 0 0 4px; }
 }
@@ -1018,7 +1020,10 @@ const swatch = Object.assign(document.createElement('input'), { type: 'color', v
 swatch.setAttribute('aria-label','Ink colour');
 swatch.oninput = () => { colour = colourRgb(swatch.value); keepTools(); };
 const widthButton=document.createElement('button');
-$('toolbar').append(swatch,widthButton);
+const inkTools=document.createElement('div');
+inkTools.id='ink-tools';
+inkTools.append(swatch,widthButton);
+$('toolbar').append(inkTools);
 const brushSize=mountBrushSize({
   ink,button:widthButton,pen:document.querySelector('[data-t=brush]'),iconButton,mediaSize,read:()=>width,
   write:value=>{width=value},persist:keepTools,isBrush:()=>tool==='brush',isBusy:editingGesture,
