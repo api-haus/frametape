@@ -33,6 +33,8 @@ main{--library-default:270px;display:grid;grid-template-columns:var(--library-wi
 .take-status[data-state=new]::before { background:currentColor; }
 .take-status[data-state=annotated] { color:var(--annotated); }
 .take-status[data-state=annotated]::before { border-radius:1px; background:currentColor; }
+.library-search-row { display:flex; flex-wrap:wrap; align-items:center; gap:2px 4px; }
+.library-search-row label { min-width:0; margin:0; }
 main:has(> #library-slot[data-pane-dragging]) #viewer iframe,
 #library-rail[data-dragging] + #viewer iframe{pointer-events:none}
 main[data-editor-max] { grid-template-columns:0 0 minmax(0,1fr); }
@@ -88,7 +90,7 @@ main[data-editor-max] > :is(#library-slot,#library-rail) { visibility:hidden; }
 <main>
   <section id="library-slot" aria-label="Recordings">
   <aside id="library" aria-label="Recording library">
-    <div id="controls"><label for="search">Find recordings</label><input id="search" type="search" placeholder="Name, annotation, channel…"><label for="sort">Sort recordings</label><select id="sort"><option value="new">Newest recording</option><option value="modified">Recently modified</option><option value="old">Oldest recording</option><option value="name">Name</option><option value="duration">Longest first</option><option value="size">Largest first</option></select><p id="notice" role="status"></p><p id="uploads" role="status" hidden></p></div>
+    <div id="controls"><div class="library-search-row"><label for="search">Find recordings</label></div><input id="search" type="search" placeholder="Name, annotation, channel…"><label for="sort">Sort recordings</label><select id="sort"><option value="new">Newest recording</option><option value="modified">Recently modified</option><option value="old">Oldest recording</option><option value="name">Name</option><option value="duration">Longest first</option><option value="size">Largest first</option></select><p id="notice" role="status"></p><p id="uploads" role="status" hidden></p></div>
     <ul id="recordings"></ul>
   </aside>
   </section>

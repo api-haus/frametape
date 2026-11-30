@@ -86,6 +86,7 @@ let takeLoaded=false;
 narrow.addEventListener('change',workspace.refresh);
 const bindLibraryPointer=annotationPointers(document);
 workspace.attach('library',{element:$('library-slot'),bindPointer:bindLibraryPointer,bounds:main,dock:{element:main,edge:()=> 'left'},
+  dockHeader:document.querySelector('.library-search-row'),
   defaultMinimized:()=>libraryPane.legacyCollapsed ?? (takeLoaded && narrow.matches)});
 const libraryPane=mountSplitPane({container:main,pane:$('library'),rail:$('library-rail'),axis:'x',name:'Recordings',
   property:'--library-width',bindPointer:bindLibraryPointer,

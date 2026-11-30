@@ -4,7 +4,7 @@ const layoutKey = 'frametape-window:';
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const styles = `
 [data-workspace-pane] { display:flex; flex-direction:column; min-width:0; min-height:0; }
-[data-workspace-pane][hidden], .pane-grip[hidden], .pane-drop[hidden] { display:none !important; }
+[data-workspace-pane][hidden], .pane-title[hidden], .pane-grip[hidden], .pane-drop[hidden] { display:none !important; }
 [data-workspace-pane]:is([data-placement=floating],[data-placement=maximized]) {
   position:fixed; box-sizing:border-box; background:var(--panel); border:1px solid var(--edge);
   box-shadow:0 8px 28px #0008; isolation:isolate;
@@ -16,11 +16,13 @@ const styles = `
 .pane-title button.icon-button { min-height:24px; min-width:27px; padding:0; background:var(--panel); }
 .pane-title button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .pane-title button:active { transform:translateY(1px); }
-[data-placement=docked] > .pane-title { justify-content:flex-end; gap:1px; padding:0 2px; background:var(--chrome); }
-[data-placement=docked] > .pane-title strong { display:none; }
-[data-placement=docked] > .pane-title button.icon-button { min-width:24px; min-height:24px; color:var(--dim); background:transparent; border-color:transparent; }
-[data-placement=docked] > .pane-title button.icon-button svg { width:14px; height:14px; }
-[data-placement=docked] > .pane-title button.icon-button:is(:hover,:focus-visible) { background:var(--hover); color:var(--fg); }
+.pane-title[data-docked] { justify-content:flex-end; gap:0; padding:0 2px; background:var(--panel); }
+.pane-title[data-docked] strong { display:none; }
+.pane-title[data-docked] button.icon-button { min-width:24px; min-height:24px; color:var(--dim); background:transparent; border-color:transparent; }
+.pane-title[data-docked] button.icon-button svg { width:14px; height:14px; }
+.pane-title[data-docked] button.icon-button:is(:hover,:focus-visible) { background:var(--hover); color:var(--fg); }
+.pane-title[data-inline] { margin-inline-start:auto; padding:0; border:0; background:transparent; }
+.pane-title[data-inline]:not([data-docked]) { position:absolute; opacity:0; pointer-events:none; }
 .pane-title button[hidden] { display:none; }
 .pane-title [data-pane-action=move] { cursor:grab; touch-action:none; }
 .pane-title [data-pane-action=move] svg { stroke-width:2.6; }
@@ -35,7 +37,7 @@ const styles = `
   border-inline-end:2px solid currentColor; border-block-end:2px solid currentColor; }
 @media(any-pointer:coarse) {
   .pane-title button.icon-button { min-height:36px; min-width:36px; }
-  [data-placement=docked] > .pane-title button.icon-button { width:36px; min-height:36px; }
+  .pane-title[data-docked] button.icon-button { min-width:32px; min-height:32px; }
   .pane-grip { width:32px; height:32px; }
 }
 `;
@@ -119,7 +121,7 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
     return () => { listeners.delete(listener); resetters.delete(resetter); };
   }
 
-  function attach(id, {element, bindPointer, bounds = element.ownerDocument.documentElement, defaultMinimized, dockVisible, onShow, dock = {element:bounds, edge:()=>'center'}}) {
+  function attach(id, {element, bindPointer, bounds = element.ownerDocument.documentElement, defaultMinimized, dockVisible, dockHeader, onShow, dock = {element:bounds, edge:()=>'center'}}) {
     const entry = entries.get(id), doc = element.ownerDocument, win = doc.defaultView;
     if (!doc.getElementById('pane-workspace-style')) {
       const style = doc.createElement('style');
@@ -130,8 +132,9 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
     element.dataset.workspacePane = id;
     if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', entry.name);
     element.tabIndex = -1;
-    const title = doc.createElement('header'), name = doc.createElement('strong'), grip = doc.createElement('button');
+    const title = doc.createElement('div'), name = doc.createElement('strong'), grip = doc.createElement('button');
     title.className = 'pane-title';
+    title.setAttribute('role','group');
     name.textContent = entry.name;
     title.append(name);
     const button = (action, icon, label) => {
@@ -183,17 +186,30 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
     }
     function render(max) {
       const mode = placement(entry), shown = visible(entry);
-      const moveFocus = !shown && !element.hidden && element.contains(doc.activeElement);
+      const focused = doc.activeElement;
+      const focusInTitle = title.contains(focused);
+      const moveFocus = !shown && !element.hidden && (focusInTitle || element.contains(focused));
+      const header = mode === 'docked' && dockHeader ? dockHeader : element;
+      // Keep the handle in place until its captured drag finishes.
+      if (!drag && title.parentElement !== header) {
+        if (header === element) element.prepend(title);
+        else header.append(title);
+        if (focusInTitle && shown) focused.focus({preventScroll:true});
+      }
       element.hidden = !shown;
       element.dataset.placement = mode;
+      title.hidden = !shown;
+      title.inert = element.inert = max !== null && max !== id;
+      title.toggleAttribute('data-docked',mode === 'docked');
+      title.toggleAttribute('data-inline',title.parentElement !== element);
       title.tabIndex = mode === 'floating' ? 0 : -1;
+      title.ariaLabel = mode === 'floating' ? entry.name + ' pane. Use arrow keys to move.' : entry.name + ' pane controls';
       move.hidden = mode === 'maximized';
       const moveHint = mode === 'docked' ? 'Drag or press Enter to undock' : 'Drag to move or dock. Press Enter to dock.';
       iconButton(move,'move',`Move ${entry.name}`,moveHint);
       grip.hidden = mode !== 'floating';
       maximize.dataset.paneAction = mode === 'maximized' ? 'restore' : 'maximize';
       iconButton(maximize, mode === 'maximized' ? 'restore' : 'maximize', mode === 'maximized' ? 'Restore pane' : 'Maximize pane');
-      element.inert = max !== null && max !== id;
       geometry();
       return moveFocus ? element : null;
     }
@@ -237,7 +253,20 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
         entry.state = gesture.before;
         refresh();
       } else if (shouldDock) act(id,'dock');
-      else write(id,entry.state);
+      else {
+        write(id,entry.state);
+        if (gesture.docked && dockHeader) refresh();
+      }
+      if (!shouldDock && gesture.docked && dockHeader && doc.activeElement === element) {
+        move.focus({preventScroll:true});
+      }
+    }
+    function cancelDrag(event) {
+      if (!drag || event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      const {pointer,handle} = drag;
+      finishDrag(event,true);
+      if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
     }
     for (const handle of [name,move,grip]) {
       const resize = handle === grip;
@@ -245,7 +274,7 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
         start(event) {
           const mode = placement(entry);
           if (mode === 'maximized') return;
-          drag = {pointer:event.pointerId,x:event.clientX,y:event.clientY,rect:currentRect(),
+          drag = {handle,pointer:event.pointerId,x:event.clientX,y:event.clientY,rect:currentRect(),
             before:{...entry.state}, docked:mode === 'docked'};
           element.dataset.paneDragging = '';
           (handle === name ? title : handle).focus({preventScroll:true});
@@ -259,13 +288,14 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
               const area = box(), [width,height] = entry.floatSize;
               const size = fit(entry.state.rect ?? {x:0,y:0,w:width,h:height},area);
               const right = area.left+drag.rect.x+drag.rect.w-drag.x;
-              const top = drag.y-area.top-drag.rect.y;
+              const top = Math.max(0,drag.y-area.top-drag.rect.y);
               drag.rect = {...size,x:event.clientX-area.left-size.w+right,y:event.clientY-area.top-top};
               entry.state.rect = fit(drag.rect,area);
               entry.state.floating = true;
               entry.state.minimized = false;
               raise();
               refresh();
+              if (dockHeader) element.focus({preventScroll:true});
               drag.x = event.clientX;
               drag.y = event.clientY;
             }
@@ -280,14 +310,6 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
     for (const handle of [title,move,grip]) {
       handle.addEventListener('keydown',event=>{
         if (event.defaultPrevented || event.target !== handle) return;
-        if (drag && event.key === 'Escape') {
-          event.preventDefault();
-          const pointer = drag.pointer;
-          finishDrag(event,true);
-          const captor = handle === title ? name : handle;
-          if (captor.hasPointerCapture(pointer)) captor.releasePointerCapture(pointer);
-          return;
-        }
         if (placement(entry) !== 'floating') return;
         const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
         if (!delta) return;
@@ -297,20 +319,23 @@ export function createPaneWorkspace(getStorage, definitions, resetKeys = []) {
         write(id,entry.state);
       });
     }
-    title.ariaLabel = entry.name + ' pane. Use arrow keys to move when floating.';
+    doc.addEventListener('keydown',cancelDrag,true);
     element.addEventListener('pointerdown',raise);
     const resizeWindow = () => { geometry(); if (drag?.target) showDrop(); };
     const observer = new win.ResizeObserver(resizeWindow);
     observer.observe(bounds);
     win.addEventListener('resize',resizeWindow);
     const attachment = {defaultMinimized,dockVisible,onShow,render,raise,focus:()=>{
-      (placement(entry) === 'docked' ? element : title).focus({preventScroll:true});
+      (placement(entry) === 'docked' && !dockHeader ? element : title).focus({preventScroll:true});
     }};
     entry.attachment = attachment;
     return () => {
       observer.disconnect();
       win.removeEventListener('resize',resizeWindow);
+      doc.removeEventListener('keydown',cancelDrag,true);
       drop.remove();
+      title.remove();
+      grip.remove();
       if (entry.attachment === attachment) {
         if (drag) entry.state = drag.before;
         drag = null;

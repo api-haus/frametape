@@ -9,6 +9,12 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:
 body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height,var(--review-default-height,min(150px,26dvh))); }
 #stage { --tools-width:78px; grid-row:1; display:grid; grid-template:"values values rail objects" auto "tools picture rail objects" minmax(0,1fr) / var(--tools-width,66px) minmax(0,1fr) auto var(--objects-size,224px); min-height:0; }
 #picture-pane { grid-area:picture; }
+#picture-pane[data-placement=docked] { position:relative; }
+#picture-pane[data-placement=docked] > .pane-title {
+  position:absolute; z-index:2; inset-block-start:0; inset-inline-end:0;
+  border-inline-start:1px solid var(--line); border-end-start-radius:4px;
+}
+#picture-pane[data-placement=docked] #coverage { top:36px; }
 #surface { position:relative; flex:1; min-height:0; overflow:hidden; background:var(--canvas); }
 #tools-pane { grid-area:tools; }
 #stage:not(:has(> #tools-pane[data-placement=docked]:not([hidden]))) { --tools-width:0px; }
@@ -58,6 +64,8 @@ body { display:grid; grid-template-rows:minmax(0,1fr) auto var(--timeline-height
 #objects[hidden], #objects [hidden] { display:none; }
 .object-heading { display:flex; align-items:center; justify-content:space-between; min-width:0; padding:2px 5px 2px 8px; }
 .object-heading h2 { margin:0; min-width:0; font-size:12px; font-weight:650; }
+.object-heading:has(> .pane-title[data-inline]) { flex-wrap:wrap; gap:4px; }
+.object-heading:has(> .pane-title[data-inline]) h2 { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #element-pane > .object-heading, #object-inspector-head { min-height:calc(var(--field-height) + 4px); background:var(--control); border-bottom:1px solid var(--line); }
 #objects .object-action { min-height:var(--field-height); min-width:var(--field-height); padding:0; border-color:transparent; background:transparent; color:var(--dim); }
 #objects .object-action:hover, #objects .object-action:focus-visible { color:var(--fg); background:var(--hover); }
@@ -145,26 +153,33 @@ button { background:var(--control); color:var(--fg); border:1px solid var(--line
 #playback-controls #play { min-width:40px; color:var(--accent); }
 #playback-controls #play[data-icon=pause] { background:var(--selected); }
 #transport > span { margin-left:6px; } #transport #status { color:var(--dim); margin-left:auto; }
+#review-views #perf-inspect:not([hidden]) ~ .pane-title { margin-inline-start:0; }
+.perf-inspect-compact { display:none; }
 #track { display:block; flex:1; width:100%; min-height:26px; }
 button:not(:disabled):hover { background:var(--hover); } button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
 #status { min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; } #clock { font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0; }
 @media(max-width:700px) { #transform-hint { display:none; } }
 @media(max-width:520px) and (min-height:410px) {
   #stage { grid-template:"tools" auto "values" auto "picture" minmax(0,1fr) "rail" auto "objects" minmax(0,var(--objects-size,min(46%,272px))) / minmax(0,1fr); }
-  #objects { display:grid; grid-template: "list inspector" minmax(0,1fr) / minmax(82px,33%) minmax(0,1fr); }
+  #objects { display:grid; grid-template: "list inspector" minmax(0,1fr) / minmax(112px,33%) minmax(0,1fr); }
   #element-pane[data-placement=docked] { grid-area:list; max-height:none; }
   #object-list-panel { border-bottom:0; }
   #properties-pane[data-placement=docked] { grid-area:inspector; border-top:0; border-inline-start:1px solid var(--line); }
   #objects:not(:has(> #properties-pane[data-placement=docked]:not([hidden]))) #element-pane { grid-column:1/-1; }
   #objects:not(:has(> #element-pane[data-placement=docked]:not([hidden]))) #properties-pane { grid-column:1/-1; }
-  #picture-pane[data-placement=docked] { position:relative; }
-  #picture-pane[data-placement=docked] > .pane-title { position:absolute; z-index:2; inset:0 0 auto auto; }
   #tools-panel { flex-direction:row; gap:4px; padding:3px 4px; border-inline-end:0; border-bottom:1px solid var(--line); }
   #toolbar { flex:1; flex-direction:row; flex-wrap:wrap; gap:2px; }
   #toolbar input[type=color] { width:28px; }
   #history { align-self:start; border-top:0; border-inline-start:1px solid var(--line); padding:0 0 0 4px; }
 }
 @media(max-width:520px) { #transport { flex-wrap:wrap; } #transport > span { margin-left:0; } #status { max-width:100%; font-size:11px; } }
+@media(max-width:520px) {
+  body #review-views { gap:4px; padding-inline:6px; }
+  #review-views > .review-action { padding-inline:6px; }
+  #perf-inspect-label { display:none; }
+  .perf-inspect-compact { display:inline; }
+}
+@media(max-width:365px) { #review-views #perf-inspect:not([hidden]) ~ .pane-title { margin-inline-start:auto; } }
 @media(max-width:590px) {
   #transform-values { grid-template-columns:minmax(0,1fr) max-content; gap:4px; padding:4px; }
   .transform-group:first-child { grid-area:1/1/2/-1; }
@@ -183,6 +198,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   .transform-group:nth-child(2) { width:min(100%,222px); }
 }
 @media(any-pointer:coarse) {
+  #tools-pane > .pane-title[data-docked] button.icon-button { min-width:24px; }
   .transform-field, #transform-ratio.icon-button { min-height:40px; }
   .transform-field input, .brush-size-fields input[type=number] { font-size:16px; width:5.5ch; }
   #tools-panel button.icon-button, #transport button.icon-button { min-height:40px; }
@@ -257,7 +273,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
   <nav id="review-views" aria-label="Review view" hidden>
     <button id="view-timeline" class="review-action" type="button" aria-pressed="true" aria-controls="track">Timeline</button>
     <button id="view-performance" class="review-action" type="button" aria-pressed="false" aria-controls="perf-overview">Performance</button>
-    <button id="perf-inspect" class="review-action" type="button" aria-controls="perf-detail" hidden>Inspect frame</button>
+    <button id="perf-inspect" class="review-action" type="button" aria-controls="perf-detail" hidden><span id="perf-inspect-label">Inspect frame</span><span class="perf-inspect-compact" aria-hidden="true">Inspect</span></button>
   </nav>
   <section id="timeline-pane"><canvas id="track" tabindex="0" role="group" aria-label="Timeline. Arrow keys step. Plus and minus zoom. Zero fits the whole take."></canvas></section>
   <section id="performance-pane" hidden><div id="perf-overview"></div></section>
@@ -799,8 +815,10 @@ const defaultOutliner=()=>elementsPane.legacyCollapsed ?? !wide.matches;
 const attachments=[
   attachPane('picture','picture-pane',{dock:stageDock(()=> 'center')}),
   attachPane('tools','tools-pane',{dock:stageDock(()=>portrait.matches?'top':'left')}),
-  attachPane('elements','element-pane',{defaultMinimized:defaultOutliner,dock:outlinerDock}),
+  attachPane('elements','element-pane',{defaultMinimized:defaultOutliner,dock:outlinerDock,
+    dockHeader:$('objects-heading').parentElement}),
   attachPane('properties','properties-pane',{defaultMinimized:defaultOutliner,dock:outlinerDock,
+    dockHeader:$('object-inspector-head'),
     dockVisible:()=>workspace.isExplicitlyShown('properties') || $('object-list-empty').hidden}),
 ];
 const elementsPane=parent.frametapeSplitPane({
@@ -924,12 +942,12 @@ function dockTab() {
 }
 const reviewDock={element:document.body,edge:()=> 'bottom'};
 attachments.push(attachPane('timeline','timeline-pane',{
-  dock:reviewDock,defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
+  dock:reviewDock,dockHeader:hasPerformance?views:transport,defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
   dockVisible:()=>dockTab()==='timeline',onShow:()=>selectView('timeline'),
 }));
 if (hasPerformance) {
   attachments.push(attachPane('performance','performance-pane',{
-    dock:reviewDock,defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
+    dock:reviewDock,dockHeader:views,defaultMinimized:()=>reviewPane.legacyCollapsed ?? false,
     dockVisible:()=>dockTab()==='performance',onShow:()=>selectView('performance'),
   }),attachPane('timing','timing-pane',{
     dock:stageDock(()=>matchMedia('(max-width:760px)').matches?'bottom':'right'),
@@ -948,8 +966,7 @@ const reviewPane=parent.frametapeSplitPane({
   toggle:closed=>workspace.act(dockTab(),closed?'minimize':'show',false),
   limits:() => {
     const max = Math.floor(document.body.clientHeight * .72);
-    const title=$(dockTab()+'-pane').querySelector('.pane-title');
-    const controls=transport.offsetHeight+views.offsetHeight+title.offsetHeight;
+    const controls=transport.offsetHeight+views.offsetHeight;
     const min=dockTab()==='performance'
       ? Math.max(controls+60,Math.min(335,Math.floor(document.body.clientHeight*.42)))
       : controls+(document.body.clientHeight<380 ? 26 : 44);
@@ -975,7 +992,10 @@ function paintWorkspace() {
     $('view-performance').setAttribute('aria-pressed',reviewTab==='performance');
     $('perf-inspect').hidden=reviewTab!=='performance' && !overview;
     $('perf-inspect').setAttribute('aria-expanded',detail);
-    $('perf-inspect').textContent=detail?'Close frame detail':'Inspect frame';
+    const inspectLabel=detail?'Close frame detail':'Inspect frame';
+    $('perf-inspect-label').textContent=inspectLabel;
+    $('perf-inspect').title=inspectLabel;
+    $('perf-inspect').ariaLabel=inspectLabel;
     if ((overview || detail) && !performanceView) {
       performanceView=parent.frametapePerformance({
         overview:$('perf-overview'),detail:$('perf-detail'),showDetail:()=>workspace.act('timing','show',false),

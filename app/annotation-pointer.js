@@ -104,7 +104,9 @@ export function annotationPointers(doc) {
     };
     events.addEventListener('pointerup', event => drop(event,false), options);
     events.addEventListener('pointercancel', event => drop(event,true), options);
-    surface.addEventListener('lostpointercapture', event => drop(event,true), options);
+    surface.addEventListener('lostpointercapture', event => {
+      if (!documentEvents || !event.buttons || !surface.isConnected) drop(event,true);
+    }, options);
     signal?.addEventListener('abort',()=>{if(active?.surface===surface)finish(null,true);},{once:true});
   };
 }
