@@ -42,7 +42,7 @@ export function timelineGestures(surface,{view,bounds,redraw,scrollY,signal}) {
       return;
     }
     const horizontal = event.shiftKey ? dx || dy : Math.abs(dx)>Math.abs(dy) ? dx : 0;
-    if (horizontal && !view.full) {
+    if (horizontal) {
       event.preventDefault();
       if (view.transform(1,0,-horizontal/width)) redraw();
     } else if (!event.shiftKey && scrollY && dy) {
