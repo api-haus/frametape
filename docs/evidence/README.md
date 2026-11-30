@@ -195,6 +195,25 @@ served assets matched the frozen build, and locked workspace tests passed. The l
 walkthrough verified the dock handle, chart zoom and reset, a drawable frame, and one unfold
 from ten preview rows to the full 52 encoding rows. Owner Safari QA remains open.
 
+### Take details
+
+**Take details** opens from the transport and stays open through source-frame stepping.
+The reviewer reads device and recording context from the manifest and encoded picture size
+from the original video stream. Raycat frame telemetry supplies the render output texture
+extent. That take lacks internal resolution, render scale, and adaptive settings. New Wayland
+output recordings can report the initial display mode alongside the captured buffer size.
+
+Private portal release `88bf17d` carries Take details on top of `f4c890a`. The locked workspace
+gate passed 12 tests. Isolated Chromium covered desktop, narrow touch, sparse metadata, and an
+unsampled frame between distinct output sizes. Live Chromium verified the chart zoom, dock
+handle, span unfolding, and a drawable held picture with telemetry for source frame 4.
+The running executable, served assets and original-video dimensions matched the release.
+Owner Safari QA and live Wayland display-mode capture verification remain open.
+
+For a later review, pair the original stream probe with the manifest and the selected source
+frame event. Step across a held picture and a telemetry gap. Repeat the timing and gesture
+smoke after installation and keep the live artifact receipt separate from owner acceptance.
+
 ## GitHub README rally example
 
 The README at `129d3a4` opens with one embedded SVG. Install and agent setup follow, then the
