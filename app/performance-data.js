@@ -50,7 +50,7 @@ function gpuTiming(data, schema) {
     if (interval && (begin == null || end == null || end < begin ||
         Math.abs(pass.end_ns - pass.begin_ns - pass.duration_ns) >
         4 * Number.EPSILON * Math.max(pass.end_ns, pass.duration_ns))) return null;
-    passes.push({name:pass.label, duration, begin, end});
+    passes.push({name:pass.label, duration, begin, end, sourceIndex:passes.length});
   }
   let origin = null, extent = null;
   if (interval) {
@@ -125,8 +125,8 @@ export function performanceData(take, readEvents) {
       const schema = timing.get(event.channel);
       if (!schema) continue;
       const frame = frames[event.frame];
-      if (schema === 'cpu') frame.cpu = cpuTiming(event.data) ?? frame.cpu;
-      else frame.gpu = gpuTiming(event.data, schema) ?? frame.gpu;
+      const sample = schema === 'cpu' ? cpuTiming(event.data) : gpuTiming(event.data,schema);
+      if (sample) frame[schema === 'cpu' ? 'cpu' : 'gpu'] = {...sample,channel:event.channel};
     }
   }
 

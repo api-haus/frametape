@@ -12,6 +12,7 @@ import {mountBrushSize} from './review-brush-size.js';
 import {mountPerformance} from './review-performance.js';
 import {performanceData} from './performance-data.js';
 import {mountEnvironment} from './review-environment.js';
+import {mountFactReferences,mountLiveFact} from './review-facts.js';
 import * as objects from './review-objects.js';
 import * as transforms from './review-transform.js';
 export function mount(host){
@@ -19,6 +20,9 @@ export function mount(host){
 const $=id=>document.getElementById(id);
 const review=$('review');
 const share=$('share');
+const copyText=value=>navigator.clipboard.writeText(value);
+const facts=mountFactReferences({trigger:$('fact-picker'),choices:$('fact-choices'),status:$('fact-status'),
+  storage:()=>window.localStorage,copyText});
 preventPageZoom(document);
 window.frametapeHost=host;
 window.FrametapeVideoPlayer=VideoPlayer;
@@ -29,7 +33,7 @@ window.frametapeTimeline={timelineGestures,timelineViewport};
 window.frametapeSplitPane=mountSplitPane;
 window.frametapePerformance=({take,readEvents,...view})=>mountPerformance({...view,data:performanceData(take,readEvents)});
 window.frametapeEnvironment=mountEnvironment;
-window.frametapeEditorTools={...transforms,...objects,iconButton,mountBrushSize};
+window.frametapeEditorTools={...transforms,...objects,iconButton,mountBrushSize,mountLiveFact};
 for(const trigger of document.querySelectorAll('#commands > button:not(#window-menu-button)')){
   const menu=$(trigger.getAttribute('popovertarget'));
   const actions=()=>[...menu.querySelectorAll('button:enabled:not([hidden])')];
@@ -117,7 +121,7 @@ async function open(id){
   if(main.inert)return;
   const status=$('open-state');
   openRequest?.controller.abort();
-  const request={controller:new AbortController(),focused:document.activeElement,play:false,installed:false};
+  const request={id,controller:new AbortController(),focused:document.activeElement,play:false,installed:false};
   openRequest=request;
   const {signal}=request.controller;
   status.textContent='Preparing recording…';status.hidden=false;
@@ -149,7 +153,13 @@ review.addEventListener('load',()=>{
   const request=installedRequest;
   installedRequest=null;
   if(openRequest===request){openRequest=null;$('open-state').hidden=true;}
-  const {focused,play}=request;
+  const {id,focused,play}=request;
+  const url=new URL(location.pathname,location.href);
+  url.searchParams.set('take',id);
+  const disposeFacts=facts.attach({
+    document:review.contentDocument,recording:host.portal?url.href:`Recording ID: ${host.historyKey?.(id)??id}`,
+  });
+  review.contentWindow.addEventListener('pagehide',disposeFacts,{once:true});
   if(review.contentWindow.frametapeShortcut)library.markOpened(selected);
   // Native light dismissal only sees events in the document that owns the menu.
   review.contentDocument.addEventListener('pointerdown',dismissCommands,true);
@@ -231,7 +241,7 @@ if(host.portal){
   share.onclick=async()=>{
     const status=$('command-status');
     clearTimeout(feedback);
-    try{await navigator.clipboard.writeText(location.href);status.textContent='Link copied'}
+    try{await copyText(location.href);status.textContent='Link copied'}
     catch{status.textContent='Could not copy link'}
     feedback=setTimeout(()=>{status.textContent=''},2500);
   };

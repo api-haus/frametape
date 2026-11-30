@@ -1,5 +1,6 @@
 import {frameTelemetry} from './performance-data.js';
 import {iconButton} from './review-icons.js';
+import {escapeHTML,factButton} from './review-facts.js';
 
 const styles = `
 .take-details-trigger { flex:none; min-height:32px; padding-inline:8px; }
@@ -17,10 +18,13 @@ const styles = `
 .take-details section { padding:8px 12px 10px; }
 .take-details section + section { border-top:1px solid var(--line); }
 .take-details h3 { margin:0 0 5px; font-size:12px; color:var(--accent); }
-.take-details dl { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,9fr); gap:3px 12px; margin:0; }
+.take-details dl { margin:0; }
+.take-details dl > div { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,9fr); gap:12px; padding-block:1px; }
 .take-details dt,.take-details p { color:var(--dim); }
 .take-details dt,.take-details dd { overflow-wrap:anywhere; }
-.take-details dd { margin:0; }
+.take-details dd { display:flex; justify-content:space-between; align-items:center; gap:4px; margin:0; }
+.take-details dd > span { min-width:0; }
+.take-details dt { align-self:center; }
 .take-details p { margin:5px 0 0; font-size:12px; }
 @media(any-pointer:coarse) {
   .take-details-trigger, .take-details-title button.icon-button { min-height:40px; }
@@ -40,17 +44,19 @@ function recordingRows(metadata, picture, capture) {
   const displaySize = size(displayMode);
   const refresh = rate(displayMode?.refresh_millihz) ? ` · ${displayMode.refresh_millihz / 1000} Hz` : '';
   return [
-    ['Application',label(app) || target?.class],['Project',project],['Scene',scene],['Device',device],
-    ['OS',os === 'linux' ? 'Linux' : os],['CPU',cpu],['CPU architecture',cpu_arch],
-    ['GPU',gpu],['Graphics backend',gpu_backend],
-    ['Capture size',size(capture)],['Encoded picture',size(picture)],
-    ['Initial display mode',displaySize && `${displaySize}${refresh}`],
-    ['Display output',metadata.capture === 'wayland-shm' && !target && !label(metadata.output).startsWith('window:') ? metadata.output : ''],
-    ['Video rate setting',rate(video_fps) ? `${video_fps} fps` : ''],
-    ['Title',title],['Window at capture start',target?.title],['Recorder',host],
-    ['Build',label(metadata.manifest_build) || metadata.build],
-    ['GPU timestamp queries',typeof gpu_timestamp_query === 'boolean' ? (gpu_timestamp_query ? 'Enabled' : 'Disabled') : ''],
-    ['Capture method',metadata.capture],['Encoder',capture?.encoder],
+    ['Application',label(app) || target?.class,label(app)?'Metadata · app':'Metadata · target.class'],
+    ['Project',project,'Metadata · project'],['Scene',scene,'Metadata · scene'],['Device',device,'Metadata · device'],
+    ['OS',os === 'linux' ? 'Linux' : os,'Metadata · os'],['CPU',cpu,'Metadata · cpu'],
+    ['CPU architecture',cpu_arch,'Metadata · cpu_arch'],['GPU',gpu,'Metadata · gpu'],
+    ['Graphics backend',gpu_backend,'Metadata · gpu_backend'],
+    ['Capture size',size(capture),'Capture event · width and height'],['Encoded picture',size(picture),'Video track · width and height'],
+    ['Initial display mode',displaySize && `${displaySize}${refresh}`,'Capture event · display_mode'],
+    ['Display output',metadata.capture === 'wayland-shm' && !target && !label(metadata.output).startsWith('window:') ? metadata.output : '','Metadata · output'],
+    ['Video rate setting',rate(video_fps) ? `${video_fps} fps` : '','Metadata · video_fps'],
+    ['Title',title,'Metadata · title'],['Window at capture start',target?.title,'Metadata · target.title'],['Recorder',host,'Metadata · host'],
+    ['Build',label(metadata.manifest_build) || metadata.build,label(metadata.manifest_build)?'Metadata · manifest_build':'Metadata · build'],
+    ['GPU timestamp queries',typeof gpu_timestamp_query === 'boolean' ? (gpu_timestamp_query ? 'Enabled' : 'Disabled') : '','Metadata · gpu_timestamp_query'],
+    ['Capture method',metadata.capture,'Metadata · capture'],['Encoder',capture?.encoder,'Capture event · encoder'],
   ];
 }
 
@@ -72,8 +78,8 @@ export function mountEnvironment({trigger,take,readEvents}) {
   panel.setAttribute('aria-labelledby','take-details-title');
   panel.innerHTML = `
     <header class="take-details-title"><h2 id="take-details-title">Take details</h2><button type="button"></button></header>
-    <section><h3 data-frame-title></h3><dl><dt>Render output</dt><dd></dd></dl>
-      <p>Internal resolution, render scale and adaptive performance settings were not recorded.</p>
+    <section><h3 data-frame-title></h3><dl><div data-fact-row><dt>Render output</dt><dd></dd></div></dl>
+      <p data-frame-settings data-fact-row>Internal resolution, render scale and adaptive performance settings were not recorded.</p>
     </section>
     <section><h3>Recording</h3><dl data-recording></dl><p data-recording-status hidden></p></section>`;
   trigger.after(panel);
@@ -83,16 +89,23 @@ export function mountEnvironment({trigger,take,readEvents}) {
   iconButton(close,'close','Close take details');
   const frameTitle = panel.querySelector('[data-frame-title]');
   const renderOutput = panel.querySelector('dd');
+  const frameSettings = panel.querySelector('[data-frame-settings]');
+  const frameSettingsText = frameSettings.textContent;
   const recording = panel.querySelector('[data-recording]');
   const recordingStatus = panel.querySelector('[data-recording-status]');
+  function showFact(target,scope,label,value,source) {
+    target.innerHTML = `<span>${escapeHTML(value)}</span>${factButton({scope,label,value,source})}`;
+  }
 
   function showRecording() {
-    const rows = recordingRows(take.metadata ?? {},picture,capture).flatMap(([name,value])=>{
+    const rows = recordingRows(take.metadata ?? {},picture,capture).flatMap(([name,value,source])=>{
       if (!label(value)) return [];
-      const term = doc.createElement('dt'), detail = doc.createElement('dd');
+      const row = doc.createElement('div'), term = doc.createElement('dt'), detail = doc.createElement('dd');
+      row.setAttribute('data-fact-row','');
       term.textContent = name;
-      detail.textContent = value;
-      return [term,detail];
+      showFact(detail,'Take details · Recording',name,value,source);
+      row.append(term,detail);
+      return [row];
     });
     recording.replaceChildren(...rows);
     recordingStatus.textContent = captureError ? 'Capture details could not load. Reopen Take details to retry.' :
@@ -104,13 +117,19 @@ export function mountEnvironment({trigger,take,readEvents}) {
     frameRequest?.abort();
     if (!opened) return;
     frameTitle.textContent = playing || !take.timeline.length ? 'Frame settings' : `Source frame ${current}`;
+    const scope = `Take details · ${frameTitle.textContent}`;
+    showFact(frameSettings,scope,'Frame settings',frameSettingsText);
     renderOutput.textContent = !readFrame || !take.timeline.length ? 'Not recorded' :
       playing ? 'Pause to inspect' : 'Loading…';
-    if (!readFrame || !take.timeline.length || playing) return;
+    if (!readFrame || !take.timeline.length) {
+      showFact(renderOutput,scope,'Render output','Not recorded');
+      return;
+    }
+    if (playing) return;
     const request = frameRequest = new AbortController();
     try {
       const sample = await readFrame(current,request.signal);
-      if (!request.signal.aborted) renderOutput.textContent = size(sample) || 'Not sampled';
+      if (!request.signal.aborted) showFact(renderOutput,scope,'Render output',size(sample) || 'Not sampled','Frame telemetry · width and height');
     } catch {
       if (!request.signal.aborted) renderOutput.textContent = 'Could not load frame sample';
     }

@@ -1,5 +1,6 @@
 import {percentile, summarizeRange} from './performance-data.js';
 import {timelineGestures,timelineViewport} from './timeline-viewport.js';
+import {factButton,escapeHTML as text} from './review-facts.js';
 
 const TARGET_MS = 1000 / 60;
 const CHART_LEFT = 45, CHART_RIGHT = 11;
@@ -7,7 +8,6 @@ const HOST_THREAD = 'Host callback thread';
 const SPAN_PREVIEW = 10;
 const MIN_FOLD_SPANS = 4;
 const COMPOUND_LIMIT = 5;
-const text = value => String(value).replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const ms = value => value == null ? 'Unavailable' : value.toFixed(2)+' ms';
 
 function distributeFolds(counts, available, folds=counts.map(()=>0)) {
@@ -35,6 +35,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
   let selectedPass = null, selectedOccurrence = 0, selectedThread = false, drag = null, chart = null;
   let summary;
   let loaded = false, pending = false, loadError = false, contextRequest, paint = 0, chartPaint = 0;
+  let factPointer = null, factRenderPending = false;
   const loadRequest = new AbortController();
   const contexts = new Map();
   const groups = new Set(['cpu','host','graph','gpu','context']);
@@ -152,33 +153,39 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
   function rank() {
     const count = end - start + 1;
     const coverage = observed => observed+'/'+count;
-    const statistic = (label,value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+    const cite = (label,value,source) => factButton({scope:`Performance · Source frames ${start}–${end}`,label,value,source});
+    const line = (label,value,source) => `<p data-fact-row>${text(label)} · ${text(value)}${cite(label,value,source)}</p>`;
+    const statistic = (label,value,source) => `<div data-fact-row><dt>${label}</dt><dd>${value}</dd>${value==='—'?'':cite(label,value,source)}</div>`;
     const {cadence} = summary;
     find('.perf-stats').innerHTML =
-      statistic('Median',ms(percentile(cadence,.50))) +
-      statistic('p95',ms(percentile(cadence,.95))) +
-      statistic('p99',ms(percentile(cadence,.99))) +
-      statistic('Cadence samples',coverage(cadence.length)) +
-      statistic('CPU execution samples',loaded?coverage(summary.cpuFrames):'—') +
-      statistic('GPU pass samples',loaded?coverage(summary.gpuFrames):'—') +
-      statistic('Captured pictures',coverage(summary.pictures));
+      statistic('Median',ms(percentile(cadence,.50)),'Timeline · duration_ns') +
+      statistic('p95',ms(percentile(cadence,.95)),'Timeline · duration_ns') +
+      statistic('p99',ms(percentile(cadence,.99)),'Timeline · duration_ns') +
+      statistic('Cadence samples',coverage(cadence.length),'Timeline') +
+      statistic('CPU execution samples',loaded?coverage(summary.cpuFrames):'—','Frame telemetry · callback_thread_cpu_ns') +
+      statistic('GPU pass samples',loaded?coverage(summary.gpuFrames):'—','GPU pass timing') +
+      statistic('Captured pictures',coverage(summary.pictures),'Timeline · video_frame');
 
     status.hidden = !pending && !loadError;
     status.textContent = loadError ? 'Timing channels could not be loaded. Reopen Performance to retry.' : 'Loading timing channels…';
-    const row = (label,mean,observed,button) => `<tr><td><button type="button" class="perf-row" ${button}>${text(label)}</button></td><td>${mean.toFixed(2)}</td><td>${coverage(observed)}</td></tr>`;
-    const table = (work,measure,rows) => `<table><thead><tr><th>${work}</th><th>${measure} (ms)</th><th>Coverage</th></tr></thead><tbody>${rows}</tbody></table>`;
-    const peak = (reading,index) => `<button type="button" class="review-action" data-frame="${index}">Open highest ${reading} · frame ${index}</button>`;
-    const thread = summary.cpuPeak ? table('Thread','Mean on-CPU',row(HOST_THREAD,summary.cpuMean,summary.cpuFrames,`data-thread aria-pressed="${selectedThread}"`)) +
-      (selectedThread ? peak('on-CPU',summary.cpuPeak.index) : '') : '<p>CPU execution unavailable in this range.</p>';
+    const row = (label,mean,observed,button,measure,source) => `<tr data-fact-row><td><button type="button" class="perf-row" ${button}>${text(label)}</button></td>
+      <td>${mean.toFixed(2)}</td><td>${coverage(observed)}</td><td>${cite(label,`${ms(mean)} ${measure} · ${coverage(observed)} frames`,source)}</td></tr>`;
+    const table = (work,measure,rows) => `<table><thead><tr><th>${work}</th><th>${measure} (ms)</th><th>Coverage</th><th aria-label="Reference"></th></tr></thead><tbody>${rows}</tbody></table>`;
+    const peak = (reading,index) => `<span class="perf-neighbor" data-fact-row><button type="button" class="review-action" data-frame="${index}">Open highest ${reading} · frame ${index}</button>`+
+      cite('Highest '+reading,`Source frame ${index}`)+'</span>';
+    const thread = summary.cpuPeak ? table('Thread','Mean on-CPU',row(HOST_THREAD,summary.cpuMean,summary.cpuFrames,
+      `data-thread aria-pressed="${selectedThread}"`,'mean on-CPU','Frame telemetry · callback_thread_cpu_ns')) +
+      (selectedThread ? peak('on-CPU',summary.cpuPeak.index) : '') : line('CPU execution','Unavailable in this range');
     cpuRank.innerHTML = loaded ? thread : '';
     const showMore = gpuRank.querySelector('details')?.open;
     const passRows = items=>items.map(pass=>row(pass.name,pass.mean,pass.count,
-      `data-rank-pass="${text(pass.name)}" aria-pressed="${selectedPass===pass.name}"`)).join('');
+      `data-rank-pass="${text(pass.name)}" aria-pressed="${selectedPass===pass.name}"`,
+      'mean duration','GPU pass timing · sum of matching passes per sampled frame')).join('');
     const selected = summary.passes.find(pass=>pass.name===selectedPass);
-    const gpuDetails = selected ? `<p>${text(selected.name)} · ${coverage(selected.count)} frames</p>` + peak('cost',selected.peak.index)
-      : selectedPass ? `<p>${text(selectedPass)} · unsampled in this range</p>` : '';
-    gpuRank.innerHTML = !loaded ? '' : summary.gpuFrames === 0 ? '<p>GPU passes unsampled in this range.</p>' + gpuDetails :
-      `<p>${summary.extentFrames ? 'GPU extent median '+ms(summary.medianExtent)+' · '+coverage(summary.extentFrames)+' frames' : 'Pass durations recorded · GPU extent unavailable'}</p>` +
+    const gpuDetails = selected ? line(selected.name,`${coverage(selected.count)} frames`) + peak('cost',selected.peak.index)
+      : selectedPass ? line(selectedPass,'Unsampled in this range') : '';
+    gpuRank.innerHTML = !loaded ? '' : summary.gpuFrames === 0 ? line('GPU passes','Unsampled in this range') + gpuDetails :
+      line('GPU extent median',summary.extentFrames ? ms(summary.medianExtent)+' · '+coverage(summary.extentFrames)+' frames' : 'Unavailable · Pass durations recorded','GPU pass timing · Timed extent') +
       gpuDetails + table('Pass','Mean duration',passRows(summary.passes.slice(0,3))) +
       (summary.passes.length>3 ? `<details${showMore?' open':''}><summary>More passes (${summary.passes.length-3})</summary>${table('Pass','Mean duration',passRows(summary.passes.slice(3)))}</details>` : '');
   }
@@ -288,11 +295,14 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     }
   });
 
-  const group = (id,label,body,depth=0) => `<details class="perf-group${depth?' perf-compound':''}" data-group="${id}"${groups.has(id)?' open':''}${depth?` style="--fold-depth:${depth}"`:''}><summary>${label}</summary>${body}</details>`;
-  const reading = (label, value) => `<p class="perf-reading">${label}<span class="perf-value">${value}</span></p>`;
-  const list = entries => '<ul>'+entries.map(value=>'<li>'+value+'</li>').join('')+'</ul>';
+  const frameFact = (index,label,value,source) => factButton({scope:`Frame timing · Source frame ${index}`,label,value,source});
+  const cite = (label,value,source) => frameFact(current,label,value,source);
+  const group = (id,label,body,depth=0) => `<details class="perf-group${depth?' perf-compound':''}" data-group="${id}"${groups.has(id)?' open':''}${depth?` style="--fold-depth:${depth}"`:''}><summary data-fact-row>${label}</summary>${body}</details>`;
+  const reading = (label,value,source) => `<p class="perf-reading" data-fact-row><span>${text(label)}</span><span class="perf-value">${text(value)}</span>${cite(label,value,source)}</p>`;
+  const headline = (label,value,source) => text(label)+cite(label,value,source)+`<span class="perf-value">${text(value)}</span>`;
+  const note = (label,value,source) => `<p data-fact-row>${text(value)}${cite(label,value,source)}</p>`;
 
-  function spanRows(id, entries, duration, rows, budget, {selected,depth=1}={}) {
+  function spanRows(id, entries, duration, rows, budget, {spanSource,selected,depth=1}) {
     if (!budget || entries.length<=SPAN_PREVIEW) return rows(entries);
     const ranked = entries.map((entry,index)=>({entry,index,ms:duration(entry)}))
       .sort((a,b)=>Number(b.entry===selected)-Number(a.entry===selected) || b.ms-a.ms);
@@ -333,8 +343,10 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       }
       const low = min.toFixed(2), high = max.toFixed(2);
       const range = low===high ? low : `${low}–${high}`;
-      body += group(child,`Small passes (${spans.length}) · ${range}&nbsp;ms&nbsp;each <span class="perf-value" title="Sum of hidden span durations">${ms(total)} total</span>`,
-        spanRows(child,spans,duration,rows,next[island],{depth:depth+1}),depth);
+      const label = `Small passes (${spans.length})`;
+      const each = `${range} ms each`;
+      body += group(child,headline(`${label} · ${each}`,`${ms(total)} total`,spanSource(spans)),
+        spanRows(child,spans,duration,rows,next[island],{spanSource,depth:depth+1}),depth);
       cursor = end;
     }
     return body + rows(entries.slice(cursor));
@@ -342,23 +354,28 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
 
   function cpuDetail(frame, encode, other, [encodeFolds,otherFolds]) {
     const cpu = frame.cpu;
-    if (!cpu) return group('cpu','CPU threads',`<p>CPU timing ${loaded?'unsampled on this frame.':loadError?'unavailable.':'loading…'}</p>`);
-    const phaseRows = entries=>entries.map(([name,value])=>reading(text(name),ms(value)+' elapsed')).join('');
+    if (!cpu) return group('cpu','CPU threads',loaded ? note('CPU timing','CPU timing unsampled on this frame.') :
+      `<p>CPU timing ${loadError?'unavailable.':'loading…'}</p>`);
+    const source = field=>`Frame telemetry · ${cpu.channel} · ${field}`;
+    const spanSource = entries=>source('cpu_elapsed_ms · '+(entries.length===1 ? entries[0][0] : JSON.stringify(entries.map(([name])=>name))));
+    const phaseRows = entries=>entries.map(entry=>reading(entry[2]??entry[0],ms(entry[1])+' elapsed',spanSource([entry]))).join('');
     const graph = cpu.phases.get('graph/record');
     const phaseDuration = ([,value])=>value;
-    const graphRows = graph == null ? '' : group('graph','Graph recording <span class="perf-value">'+ms(graph)+' elapsed</span>',
-      spanRows('encoding-compound',encode,phaseDuration,phaseRows,encodeFolds));
-    const otherRows = other.length ? group('phases','Recorded phases',spanRows('phases-compound',other,phaseDuration,phaseRows,otherFolds)) : '';
-    const body = (cpu.elapsed==null?'':reading('Callback elapsed',ms(cpu.elapsed))) +
-      (cpu.offCpu==null?'':reading('Off-CPU remainder',ms(cpu.offCpu))) +
-      graphRows + otherRows + '<small>CPU stack and scheduler intervals unavailable.</small>';
+    const graphRows = graph == null ? '' : group('graph',headline('Graph recording',ms(graph)+' elapsed',source('cpu_elapsed_ms · graph/record')),
+      spanRows('encoding-compound',encode,phaseDuration,phaseRows,encodeFolds,{spanSource}));
+    const otherRows = other.length ? group('phases','Recorded phases',spanRows('phases-compound',other,phaseDuration,phaseRows,otherFolds,{spanSource})) : '';
+    const body = (cpu.elapsed==null?'':reading('Callback elapsed',ms(cpu.elapsed),source('callback_ns'))) +
+      (cpu.offCpu==null?'':reading('Off-CPU remainder',ms(cpu.offCpu),source('max(0, callback_ns − callback_thread_cpu_ns)'))) +
+      graphRows + otherRows + '<small data-fact-row>CPU stack and scheduler intervals unavailable.'+
+      cite('CPU stack and scheduler intervals','Unavailable')+'</small>';
     const measure = cpu.onCpu == null ? 'Execution unavailable' : ms(cpu.onCpu)+' on-CPU';
-    return group('cpu','CPU · Host process',group('host',HOST_THREAD+' <span class="perf-value">'+measure+'</span>',body));
+    return group('cpu','CPU · Host process',group('host',headline(HOST_THREAD,measure,source('callback_thread_cpu_ns')),body));
   }
 
   function gpuDetail(frame, folds) {
     const gpu = frame.gpu;
-    if (!gpu) return group('gpu','GPU passes',`<p>GPU ${loaded?'unsampled on this frame.':loadError?'timing unavailable.':'timing loading…'}</p>`+
+    if (!gpu) return group('gpu','GPU passes',(loaded ? note('GPU timing','GPU unsampled on this frame.') :
+      `<p>GPU timing ${loadError?'unavailable.':'loading…'}</p>`)+
       (selectedPass ? `<p>${text(selectedPass)} selected</p>` : ''));
     const {passes,origin,extent} = gpu;
     const occurrences = new Map();
@@ -372,21 +389,31 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     const selectedIndex = selected?.index ?? -1;
     const picked = selected?.pass;
     const intervals = extent != null;
-    const rows = entries=>entries.map(({pass,index,occurrence})=>{
+    const gpuSource = `GPU pass timing · ${gpu.channel}`;
+    const spanSource = entries=>entries.length===1 ? `${gpuSource} · passes[${entries[0].pass.sourceIndex}]`
+      : `${gpuSource} · passes indices [${entries.map(({pass})=>pass.sourceIndex).join(', ')}]`;
+    const passLabel = ({pass,occurrence})=>occurrences.get(pass.name)>1 ? `${pass.name} (occurrence ${occurrence+1})` : pass.name;
+    const rows = entries=>entries.map(row=>{
+      const {pass,index,occurrence} = row;
       const span = intervals && extent>0 ?
         `<i class="perf-span" aria-hidden="true"><i style="left:${(pass.begin-origin)/extent*100}%;width:${pass.duration/extent*100}%"></i></i>` : '<i></i>';
-      return `<button type="button" class="perf-row perf-lane" data-pass="${text(pass.name)}" data-pass-occurrence="${occurrence}" title="${text(pass.name)}" aria-pressed="${index===selectedIndex}">
-        <span>${text(pass.name)}</span>${span}<span>${ms(pass.duration)}</span></button>`;
+      return `<div class="perf-lane-row" data-fact-row><button type="button" class="perf-row perf-lane" data-pass="${text(pass.name)}" data-pass-occurrence="${occurrence}" title="${text(pass.name)}" aria-pressed="${index===selectedIndex}">
+        <span>${text(pass.name)}</span>${span}<span>${ms(pass.duration)}</span></button>${cite(passLabel(row),ms(pass.duration)+' duration',spanSource([row]))}</div>`;
     }).join('');
-    const witness = picked ? `<div class="perf-pass"><strong>${text(picked.name)}</strong> · ${ms(picked.duration)} duration`+
-      (intervals ? `<p>Begin ${(picked.begin-origin).toFixed(3)} ms · End ${(picked.end-origin).toFixed(3)} ms · GPU clock</p>
-        <small>Before · ${text(passes[selectedIndex-1]?.name??'Start of timed passes')}<br>After · ${text(passes[selectedIndex+1]?.name??'End of timed passes')}</small>` :
-        '<p>Pass timing offsets unavailable.</p>')+'</div>' : selectedPass ?
-        `<p>${text(selectedPass)} · unsampled on this frame</p>` : '';
-    const summary = intervals ? '0 ms · First timed pass <span class="perf-value">'+ms(extent)+' · GPU clock</span>' : 'Recorded duration';
+    const interval = picked && intervals ? `Begin ${(picked.begin-origin).toFixed(3)} ms · End ${(picked.end-origin).toFixed(3)} ms · GPU clock` : 'Pass timing offsets unavailable.';
+    const before = passes[selectedIndex-1]?.name??'Start of timed passes';
+    const after = passes[selectedIndex+1]?.name??'End of timed passes';
+    const pickedSource = picked && spanSource([selected]);
+    const witness = picked ? `<div class="perf-pass"><div data-fact-row><strong>${text(picked.name)}</strong> · ${ms(picked.duration)} duration`+
+      cite(passLabel(selected),ms(picked.duration)+' duration',pickedSource)+'</div>'+
+      note(passLabel(selected),interval,pickedSource)+
+      (intervals ? `<small data-fact-row>Before · ${text(before)}${cite(picked.name+' · Before',before,pickedSource)}</small><br>
+        <small data-fact-row>After · ${text(after)}${cite(picked.name+' · After',after,pickedSource)}</small>` : '')+'</div>' : selectedPass ?
+        note(selectedPass,selectedPass+' · unsampled on this frame') : '';
+    const summary = intervals ? headline('0 ms · First timed pass',ms(extent)+' · GPU clock',gpuSource+' · Timed extent') : 'Recorded duration';
     const order = intervals ? numbered : numbered.sort((a,b)=>b.pass.duration-a.pass.duration);
-    return group('gpu','GPU passes',`<p>${summary}</p>`+witness+
-      spanRows('gpu-compound',order,({pass})=>pass.duration,rows,folds,{selected}));
+    return group('gpu','GPU passes',`<p data-fact-row>${summary}</p>`+witness+
+      spanRows('gpu-compound',order,({pass})=>pass.duration,rows,folds,{spanSource,selected}));
   }
 
   function contextDetail() {
@@ -395,25 +422,35 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     if (!value) return group('context','Simulation &amp; input',`<p>${playing?'Pause to inspect frame events.':'Loading frame events…'}</p>`);
     if (value.error) return group('context','Simulation &amp; input','<p>Frame events could not be loaded.</p>');
     const title = value.snapshot ? 'Snapshot · '+(Number.isSafeInteger(value.snapshot.entities)?value.snapshot.entities+' entities':'recorded') : value.changes.length+' component changes';
-    const inputs = value.inputs.length ? text(value.inputs.join(', ')) : 'No input event on this source frame';
-    return group('context','Simulation &amp; input <span class="perf-value">'+title+'</span>',
-      `<p>${inputs}</p>`+(value.changes.length?group('components',value.snapshot?'Snapshot components':'Changed components',
-        list(value.changes.map(([entity,component])=>text(entity)+' <small>· '+text(component)+'</small>'))):''));
+    const inputs = value.inputs.length ? value.inputs.join(', ') : 'No input event on this source frame';
+    return group('context',headline('Simulation & input',title,'Entity events'),
+      note('Input events',inputs,'Input channels')+(value.changes.length?group('components',value.snapshot?'Snapshot components':'Changed components',
+        '<ul>'+value.changes.map(([entity,component],index)=>`<li data-fact-row>${text(entity)} <small>· ${text(component)}</small>${cite(entity,component,`Entity events · displayed component row ${index+1}`)}</li>`).join('')+'</ul>'):''));
   }
 
-  function render() {
+  function render(opening=false) {
     if (!inspecting) return;
+    const focused = detail.contains(doc.activeElement) ? doc.activeElement : null;
+    const mode = doc.documentElement.dataset.factMode;
+    if (!opening && (factPointer!==null || playing && (mode==='pick' || mode==='reveal' &&
+        (focused?.matches('.fact-copy:focus-visible') || detail.querySelector('[data-fact-revealed]'))))) {
+      factRenderPending=true;
+      return;
+    }
+    factRenderPending=false;
+    const matchingFacts = () => [...detail.querySelectorAll('[data-fact]')].filter(button=>button.dataset.fact===focused.dataset.fact);
+    const factPosition = focused?.dataset.fact ? matchingFacts().indexOf(focused) : -1;
     // A selection or frame update can replace the DOM before its toggle event arrives.
     for (const item of detail.querySelectorAll('.perf-compound')) rememberOpen(item);
-    const row = frames[current], focused = detail.contains(doc.activeElement) ? doc.activeElement : null;
+    const row = frames[current];
     const focusGroup = focused?.closest('[data-group]')?.dataset.group;
     const selected = focused?.hasAttribute('data-pass');
     const nearby = [current-1,current,current+1].filter(index=>frames[index]).map(index=>
-      `<button type="button" class="review-action" data-frame="${index}" aria-pressed="${index===current}">${index} · ${ms(frames[index].interval)}</button>`).join('');
+      `<span class="perf-neighbor" data-fact-row><button type="button" class="review-action" data-frame="${index}" aria-pressed="${index===current}">${index} · ${ms(frames[index].interval)}</button>${frameFact(index,'Frame interval',ms(frames[index].interval),'Timeline · duration_ns')}</span>`).join('');
     const phases = [...(row.cpu?.phases ?? [])];
     const hasGraph = row.cpu?.phases.has('graph/record');
     const encode = hasGraph ? phases.filter(([name])=>name.startsWith('encode/')).map(([name,value])=>
-      [name==='encode/custom'?'Custom encoding':name.slice(7)+' encoding',value]).sort((a,b)=>b[1]-a[1]) : [];
+      [name,value,name==='encode/custom'?'Custom encoding':name.slice(7)+' encoding']).sort((a,b)=>b[1]-a[1]) : [];
     const other = phases.filter(([name])=>name!=='graph/record'&&!(hasGraph&&name.startsWith('encode/')));
     const counts = [encode.length, other.length, row.gpu?.passes.length??0];
     // An interior top span can leave a compound on either side.
@@ -421,15 +458,18 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       .map((folds,index)=>counts[index]>SPAN_PREVIEW ? folds : 0);
     const folds = distributeFolds(counts,COMPOUND_LIMIT-minimum.reduce((sum,folds)=>sum+folds,0),minimum);
     const scroll = detail.scrollTop;
+    const sourceTime = `${(row.at/1000).toFixed(3)} s`;
     detail.innerHTML = `<header class="perf-detail-head"><div class="perf-heading">
-      <h2>Frame ${current} · ${ms(row.interval)} interval</h2><small>${(row.at/1000).toFixed(3)} s · source time</small></div>
+      <h2 data-fact-row>Frame ${current} · ${ms(row.interval)} interval${cite('Frame interval',ms(row.interval),'Timeline · duration_ns')}</h2>
+      <small data-fact-row>${sourceTime} · source time${cite('Source time',sourceTime,'Timeline · timestamp_ns')}</small></div>
       <div class="perf-nearby" aria-label="Neighboring frame intervals">${nearby}</div></header>`+
       cpuDetail(row,encode,other,folds)+gpuDetail(row,folds[2])+contextDetail();
     detail.scrollTop = scroll;
-    const target = selected ? detail.querySelector('.perf-lane[aria-pressed=true]') ?? detail.querySelector('[data-group=gpu] > summary')
+    const target = factPosition>=0 ? matchingFacts()[factPosition]
+      : selected ? detail.querySelector('.perf-lane[aria-pressed=true]') ?? detail.querySelector('[data-group=gpu] > summary')
       : focused?.hasAttribute('data-frame') ? detail.querySelector('[data-frame][aria-pressed=true]')
       : focusGroup ? detail.querySelector(`[data-group="${focusGroup}"] > summary`) : null;
-    if (focused && !target) detail.closest('[data-workspace-pane]').focus({preventScroll:true});
+    if (focused && !target) detail.closest('[data-workspace-pane]')?.focus({preventScroll:true});
     else target?.focus({preventScroll:true});
   }
   function rememberOpen(item) {
@@ -441,6 +481,23 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     if (!detail.contains(item) || !item.dataset.group) return;
     rememberOpen(item);
   },true);
+  detail.addEventListener('pointerdown',event=>{
+    const mode = doc.documentElement.dataset.factMode;
+    if (event.isPrimary && event.button===0 && (mode==='pick' || mode==='reveal') &&
+        event.target.closest('[data-fact-row]')) factPointer=event.pointerId;
+  },{signal:loadRequest.signal});
+  const endFact = ()=>{
+    factPointer=null;
+    if (factRenderPending) scheduleRender();
+  };
+  const releaseFact = event=>{ if (event.pointerId===factPointer) endFact(); };
+  for (const target of new Set([win,win.parent])) {
+    for (const event of ['pointerup','pointercancel']) target.addEventListener(event,releaseFact,{capture:true,signal:loadRequest.signal});
+  }
+  win.addEventListener('blur',endFact,{signal:loadRequest.signal});
+  detail.addEventListener('focusout',event=>{
+    if (factRenderPending && event.target.matches('.fact-copy')) scheduleRender();
+  },{signal:loadRequest.signal});
   detail.addEventListener('click',event=>{
     const row = event.target.closest('button');
     if (row?.hasAttribute('data-pass')) {
@@ -487,6 +544,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
   function setActive(next, inspect) {
     if (next === active && inspecting === inspect) return;
     const activating = next && !active;
+    const opening = inspect && !inspecting;
     active=next;
     inspecting=inspect;
     if (!inspecting) { contextRequest?.abort();contextRequest=null; }
@@ -509,7 +567,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       });
     }
     if (activating) setRange(start,end);
-    render();
+    render(opening);
     updateContext();
   }
 

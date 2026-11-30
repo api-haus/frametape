@@ -38,6 +38,10 @@ button.icon-button svg[hidden] { display:none; }
 @media(max-width:680px){button.icon-button{padding-inline:4px}button.icon-button span{font-size:9px}}
 `;
 
+export function reviewIcon(icon) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[icon]}"/></svg>`;
+}
+
 export function iconButton(button, icon, label, title = label) {
   const doc = button.ownerDocument;
   if (!doc.getElementById('review-icon-style')) {
@@ -48,7 +52,7 @@ export function iconButton(button, icon, label, title = label) {
   }
   if (!button.classList.contains('icon-button')) {
     button.classList.add('icon-button');
-    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span>';
+    button.innerHTML = reviewIcon(icon)+'<span></span>';
   }
   if (button.dataset.icon !== icon) {
     button.dataset.icon = icon;

@@ -26,9 +26,9 @@ body[data-review-dock=performance] {
 .perf-range { row-gap:9px }
 .perf-range input { width:6.5ch; margin-inline-start:3px; padding:4px; border:1px solid var(--line); border-radius:3px; color:var(--fg); background:var(--bg); font:inherit }
 .perf-stats { margin:0; gap:4px 16px; padding:8px 0 }
-.perf-stats div { display:flex; align-items:baseline; gap:5px }
+.perf-stats div { display:flex; align-items:baseline }
 .perf-stats dt, #perf-detail small, .perf-key small { color:var(--dim); font-size:11px }
-.perf-stats dd { margin:0; font-weight:650 }
+.perf-stats dd { margin:0 0 0 5px; font-weight:650 }
 .perf-chart { position:relative; display:block; height:132px; min-width:0; border:1px solid var(--line); background:var(--canvas); cursor:crosshair; touch-action:none }
 .perf-chart:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
 .perf-chart canvas { display:block; width:100%; height:100% }
@@ -45,6 +45,7 @@ body[data-review-dock=performance] {
 .perf-rank p { margin:3px 0; color:var(--dim) }
 .perf-rank table { width:100%; border-collapse:collapse; margin:4px 0 }
 .perf-rank th,.perf-rank td { padding:3px 5px; border-bottom:1px solid var(--line); white-space:nowrap; text-align:end }
+.perf-rank :is(th,td):last-child { padding-inline:0 }
 .perf-rank th { color:var(--dim); font-size:11px; font-weight:500 }
 .perf-rank :is(th,td):first-child { text-align:start; white-space:normal; overflow-wrap:anywhere }
 .perf-rank .review-action { margin:4px 0 }
@@ -52,11 +53,12 @@ body[data-review-dock=performance] {
 .perf-row[aria-pressed=true] { background:var(--selected); border-color:var(--edge); color:var(--accent) }
 .perf-detail-head { position:sticky; inset-block-start:0; z-index:1; background:var(--panel); border-bottom:1px solid var(--line); padding:8px 0 9px }
 .perf-nearby { margin-top:5px; gap:8px 5px }
+.perf-neighbor { display:inline-flex; align-items:center }
 .perf-group { border-bottom:1px solid var(--line); padding:6px 0 }
 .perf-group .perf-group { margin-inline-start:10px; border-bottom:0 }
 .perf-group .perf-compound { margin-inline-start:0; padding-block-end:0 }
 .perf-compound > summary { margin-inline-start:calc((var(--fold-depth) - 1)*10px); margin-block-end:4px }
-.perf-compound > .perf-reading,.perf-compound > .perf-lane > span:first-child {
+.perf-compound > .perf-reading,.perf-compound > .perf-lane-row .perf-lane > span:first-child {
   padding-inline-start:calc(var(--fold-depth)*10px);
 }
 .perf-group summary,.perf-rank summary { cursor:pointer; overflow-wrap:anywhere }
@@ -64,8 +66,12 @@ body[data-review-dock=performance] {
 .perf-group p { margin:4px 0; overflow-wrap:anywhere }
 .perf-group ul { padding-inline-start:17px; overflow-wrap:anywhere }
 .perf-value { float:inline-end; margin-inline-start:6px; font-weight:500 }
-.perf-reading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px }
-.perf-reading .perf-value { margin:0; white-space:nowrap }
+.perf-reading,.perf-lane-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center }
+.perf-reading { grid-template-columns:minmax(0,1fr) auto auto }
+.perf-reading .perf-value { margin-inline-start:6px; white-space:nowrap }
+.perf-group > :is(summary,p) > .fact-copy { float:inline-end }
+[data-fact-mode=reveal] .perf-group > p[data-fact-row]:not(.perf-reading) { display:flow-root }
+[data-fact-mode=reveal] .perf-group > summary:has(> .fact-copy) { min-block-size:calc(var(--fact-target) * var(--fact-open)) }
 .perf-lane {
   display:grid; grid-template-columns:minmax(80px,1.3fr) minmax(30px,1fr) 60px; gap:5px;
   width:100%; align-items:center; white-space:nowrap;
@@ -75,6 +81,29 @@ body[data-review-dock=performance] {
 .perf-span { position:relative; height:8px; background:var(--bg) }
 .perf-span i { position:absolute; inset-block:0; min-width:1px; background:#ac98ce }
 .perf-pass { border:1px solid var(--line); background:var(--bg); padding:5px; margin-bottom:5px; overflow-wrap:anywhere }
+button.fact-copy { display:none }
+[data-fact-mode=reveal] { --fact-target:24px }
+[data-fact-mode=reveal] [data-fact-row] { --fact-open:0 }
+[data-fact-mode=reveal] [data-fact-row]:is(:hover,:focus-within,[data-fact-revealed]) { --fact-open:1 }
+[data-fact-mode=reveal] button.fact-copy {
+  display:inline-grid; place-items:center; flex:none; vertical-align:middle; padding:0;
+  width:calc(var(--fact-target) * var(--fact-open)); height:calc(var(--fact-target) * var(--fact-open));
+  opacity:var(--fact-open); overflow:clip; border:0; border-radius:3px;
+  color:var(--dim); background:transparent; touch-action:manipulation;
+}
+[data-fact-mode=reveal] button.fact-copy:is(:hover,:focus-visible) { color:var(--accent); background:var(--hover) }
+.fact-copy svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
+[data-fact-mode=pick] [data-fact-row]:has(> .fact-copy, > :is(td,dd) > .fact-copy) {
+  position:relative; outline:1px solid var(--edge); outline-offset:-1px; border-radius:3px; cursor:copy;
+}
+[data-fact-mode=pick] [data-fact-row]:has(> .fact-copy, > :is(td,dd) > .fact-copy):is(:hover,:focus-within) {
+  outline:2px solid var(--accent); outline-offset:-2px; background:var(--selected);
+}
+[data-fact-mode=pick] [data-fact-row] :is(button,summary) { cursor:copy }
+[data-fact-mode=pick] button.fact-copy {
+  display:block; position:absolute; inset:0 auto auto 0; width:1px; height:1px;
+  padding:0; border:0; overflow:hidden; clip-path:inset(50%);
+}
 .review-action, [data-review-view=performance] #playback-controls button.icon-button {
   --action-face:#413d48;
   --action-rim:#6c6672;
@@ -131,4 +160,5 @@ body[data-review-dock=performance] {
 @media(any-pointer:coarse) {
   .review-action { min-height:34px }
   .perf-range input { font-size:16px }
+  [data-fact-mode=reveal] { --fact-target:30px }
 }

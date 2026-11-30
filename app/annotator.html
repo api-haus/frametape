@@ -269,7 +269,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
       <button id="fwd" type="button" title="Next frame (→)">Next frame</button>
       <button id="last" type="button" title="Last frame (End)">Last frame</button>
     </div>
-    <span id="clock"></span><span id="status" role="status"></span>
+    <span id="clock"><span></span></span><span id="status" role="status"></span>
     <button id="take-details-trigger" class="take-details-trigger" type="button">Take details</button>
   </div>
   <nav id="review-views" aria-label="Review view" hidden>
@@ -287,13 +287,15 @@ const $ = (id) => document.getElementById(id);
 const v = $('v'), ink = $('ink'), track = $('track'), label = $('label');
 const N = TAKE.frames, TOLERANCE = 0.015;
 const HOST = parent.frametapeHost;
-const { iconButton, mountTransform, mountBrushSize, mountOutliner, mountMarkProperties, baseMark,
+const { iconButton, mountTransform, mountBrushSize, mountOutliner, mountMarkProperties, mountLiveFact, baseMark,
   markPoints, pixelMatrix, localPoint, worldPoint, arrowheads, colourHex:hex, colourRgb, strokeDash } = parent.frametapeEditorTools;
 let revision = TAKE.revision, saving, savedDoc = JSON.stringify(MARKS);
 const DEFAULT_COLOUR = [255, 72, 72], DEFAULT_WIDTH = 0.0035, DEFAULT_TEXT_SIZE = 0.035;
 const TOOLS = [['transform','transform','Transform'], ['rectangle','rectangle','Box'], ['ellipse','ellipse','Oval'], ['brush','pen','Pen'], ['arrow','arrow','Arrow'], ['text','text','Text'], ['erase','erase','Erase']];
 let doc = MARKS || { version: 2, containers: [] };
 let cur = 0, positionNs = 0, playing = false, sel = -1, selection = null, laneSelected = false;
+const clock = $('clock'), clockValue = clock.firstElementChild;
+if (N) mountLiveFact(clock,'Playback position',()=>({scope:`Playback · Source frame ${cur}`,value:clockValue.textContent}));
 let tool = 'rectangle', colour = DEFAULT_COLOUR, width = DEFAULT_WIDTH;
 let drag = null, editing = null, grab = null, dirty = false;
 const undo = [], redo = [];
@@ -490,7 +492,7 @@ function draft() {
 
 function updateClock() {
   const text=N?`Frame ${cur} / ${N-1} · ${(positionNs/1e9).toFixed(3)} s`:'No recorded frames';
-  if($('clock').textContent!==text)$('clock').textContent=text;
+  if(clockValue.textContent!==text)clockValue.textContent=text;
 }
 let inkPaint = 0;
 function drawInk() {

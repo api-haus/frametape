@@ -392,6 +392,7 @@ pub(crate) fn handle(mut request: Request, route: &str, library: &Library) -> io
         "player.js" => Some(include_str!("../../../app/player.js")),
         "review-performance.js" => Some(include_str!("../../../app/review-performance.js")),
         "review-environment.js" => Some(include_str!("../../../app/review-environment.js")),
+        "review-facts.js" => Some(include_str!("../../../app/review-facts.js")),
         "performance-data.js" => Some(include_str!("../../../app/performance-data.js")),
         "decoded-frames.js" => Some(include_str!("../../../app/decoded-frames.js")),
         "video-decoder.js" => Some(include_str!("../../../app/video-decoder.js")),
