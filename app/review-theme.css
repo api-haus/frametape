@@ -1,4 +1,5 @@
 :root {
+  touch-action: pan-x pan-y;
   color-scheme: dark;
   --bg: #111116;
   --panel: #19191f;
@@ -17,6 +18,10 @@
   --selected-hover: #43364f;
   --annotated: #b4dcca;
   --range: #746780;
+}
+
+@media (any-pointer: coarse) {
+  input, select, textarea { font-size: max(16px, 1em) !important; }
 }
 
 ::selection { background: var(--accent); color: var(--on-accent); }

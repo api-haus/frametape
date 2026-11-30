@@ -1,5 +1,7 @@
 import {iconButton} from './review-icons.js';
+import {preventPageZoom} from './page-zoom.js';
 
+preventPageZoom(document);
 const form = document.getElementById('signin');
 const password = document.getElementById('password');
 const button = document.getElementById('submit');

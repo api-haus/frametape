@@ -1,6 +1,8 @@
 import {percentile, summarizeRange} from './performance-data.js';
+import {timelineGestures,timelineViewport} from './timeline-viewport.js';
 
 const TARGET_MS = 1000 / 60;
+const CHART_LEFT = 45, CHART_RIGHT = 11;
 const HOST_THREAD = 'Host callback thread';
 const SPAN_PREVIEW = 10;
 const MIN_FOLD_SPANS = 4;
@@ -28,10 +30,11 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
   const doc = overview.ownerDocument, win = doc.defaultView;
   const frames = data.frames;
   const whole = frames.length - 1;
-  let start = 0, end = whole, current = 0, zoomed = false, active = false, inspecting = false, playing = false;
+  const view = timelineViewport(frames.length);
+  let start = 0, end = whole, current = 0, fitSelection = false, active = false, inspecting = false, playing = false;
   let selectedPass = null, selectedOccurrence = 0, selectedThread = false, drag = null, chart = null;
   let summary;
-  let loaded = false, pending = false, loadError = false, contextRequest, paint = 0;
+  let loaded = false, pending = false, loadError = false, contextRequest, paint = 0, chartPaint = 0;
   const loadRequest = new AbortController();
   const contexts = new Map();
   const groups = new Set(['cpu','host','graph','gpu','context']);
@@ -50,7 +53,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       </div>
     </div>
     <dl class="perf-stats"></dl>
-    <div class="perf-chart" role="group" tabindex="0" aria-label="Cadence by source frame. Arrow keys step. Enter inspects the current frame. Drag to select a range.">
+    <div class="perf-chart" role="group" tabindex="0" aria-label="Cadence by source frame. Arrow keys step. Enter inspects the current frame. Drag to select a range. Plus and minus zoom. Zero fits the whole take.">
       <canvas aria-hidden="true"></canvas><i class="perf-brush" hidden></i><i class="perf-cursor" hidden></i>
     </div>
     <div class="perf-key">
@@ -72,18 +75,22 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
 
   function marker() {
     if (!chart) return;
-    cursor.hidden = current < chart.first || current > chart.last;
+    cursor.hidden = view.x(current+.5)<0 || view.x(current+.5)>1;
     cursor.style.left = chart.x(current + .5)+'px';
   }
 
   function drawChart() {
     const width = chartSurface.clientWidth, height = chartSurface.clientHeight;
-    if (!active || !width || !height || !frames.length) return;
-    const ratio = win.devicePixelRatio || 1, left = 45, right = width - 11, top = 8, base = height - 36;
-    const first = zoomed ? start : 0, last = zoomed ? end : whole;
-    const dx = (right - left) / (last - first + 1);
-    const x = index => left + (index - first)*dx;
-    chart = {first,last,dx,x,left};
+    if (!active || width<=CHART_LEFT+CHART_RIGHT || !height || !frames.length) {
+      chart=null;
+      cursor.hidden=true;
+      return;
+    }
+    const ratio = win.devicePixelRatio || 1, left = CHART_LEFT, right = width - CHART_RIGHT, top = 8, base = height - 36;
+    const first = view.first, last = view.last;
+    const dx = (right - left) / view.span;
+    const x = index => left + view.x(index)*(right-left);
+    chart = {x,left,right};
     canvas.width = Math.round(width*ratio);
     canvas.height = Math.round(height*ratio);
     const ctx = canvas.getContext('2d');
@@ -93,9 +100,10 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     const spacing = Math.max(5,Math.ceil(peak / 4 / 5)*5);
     const limit = spacing*4;
     const y = value => base - value/limit*(base-top);
-    if (start > first || end < last) {
+    const selectionLeft = Math.max(left,x(start)), selectionRight = Math.min(right,x(end+1));
+    if (selectionLeft < selectionRight && (selectionLeft>left || selectionRight<right)) {
       ctx.fillStyle = '#392f47';
-      ctx.fillRect(x(start),top,dx*(end-start+1),base-top+15);
+      ctx.fillRect(selectionLeft,top,selectionRight-selectionLeft,base-top+15);
     }
     ctx.font = '11px system-ui';
     for (let value=0; value<=limit; value+=spacing) {
@@ -106,6 +114,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       ctx.textAlign = 'right';
       ctx.fillText(value+' ms',left-5,line+4);
     }
+    ctx.save(); ctx.beginPath(); ctx.rect(left,0,right-left,height); ctx.clip();
     const thickness = Math.max(.7,dx*.75);
     for (let index=first; index<=last; index++) {
       const frame = frames[index], at = x(index);
@@ -127,12 +136,13 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     ctx.moveTo(left,y(TARGET_MS));
     ctx.lineTo(right,y(TARGET_MS));
     ctx.stroke();
+    ctx.restore();
     const ticks = Math.min(last-first+1,width<510?4:7);
     ctx.fillStyle = '#bfb7c6';
     for (let mark=0; mark<ticks; mark++) {
       const index = first + Math.round(mark*(last-first)/Math.max(1,ticks-1));
       ctx.textAlign = mark===0?'left':mark===ticks-1?'right':'center';
-      ctx.fillText(index,x(index) + dx/2,height-5);
+      ctx.fillText(index,Math.max(left,Math.min(right,x(index+.5))),height-5);
     }
     marker();
   }
@@ -175,32 +185,59 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
 
   function setRange(a,b) {
     start = Math.min(a,b); end = Math.max(a,b);
+    if (fitSelection) {
+      view.fit(start,end);
+      fitSelection=!view.full;
+    }
     summary = summarizeRange(frames,start,end);
     rangeForm.elements.start.value = start;
     rangeForm.elements.end.value = end;
-    reset.disabled = zoom.disabled = start===0 && end===whole;
-    if (reset.disabled) zoomed = false;
     drawZoom();
     rank();
     drawChart();
   }
   function drawZoom() {
-    zoom.textContent = zoomed ? 'Show full chart' : 'Zoom to range';
-    zoom.setAttribute('aria-pressed',zoomed);
+    reset.disabled = zoom.disabled = start===0 && end===whole && view.full;
+    zoom.textContent = view.full ? 'Zoom to range' : 'Show full chart';
+    zoom.setAttribute('aria-pressed',!view.full);
   }
   rangeForm.addEventListener('submit',event=>{
     event.preventDefault();
     if (rangeForm.reportValidity()) setRange(rangeForm.elements.start.valueAsNumber,rangeForm.elements.end.valueAsNumber);
   });
-  reset.onclick = ()=>{ setRange(0,whole); rangeForm.elements.start.focus({preventScroll:true}); };
-  zoom.onclick = ()=>{ zoomed=!zoomed;drawZoom();drawChart(); };
-  const chartFrame = clientX => Math.max(chart.first,Math.min(chart.last,
-    chart.first + Math.floor((clientX-chartSurface.getBoundingClientRect().left-chartSurface.clientLeft-chart.left)/chart.dx)));
+  reset.onclick = ()=>{ fitSelection=false; view.fit(); setRange(0,whole); rangeForm.elements.start.focus({preventScroll:true}); };
+  zoom.onclick = ()=>{
+    fitSelection=view.full;
+    if (fitSelection) view.fit(start,end);
+    else view.fit();
+    drawZoom();
+    drawChart();
+  };
+  const chartBounds = () => [
+    chartSurface.getBoundingClientRect().left+chartSurface.clientLeft+CHART_LEFT,
+    chartSurface.clientWidth-CHART_LEFT-CHART_RIGHT,
+  ];
+  const chartFrame = clientX => {
+    const [left,width] = chartBounds();
+    return view.frame((clientX-left)/Math.max(1,width));
+  };
+  const pinchChart = timelineGestures(chartSurface,{
+    view,bounds:chartBounds,signal:loadRequest.signal,
+    redraw() {
+      fitSelection=false;
+      if (!chartPaint) chartPaint = win.requestAnimationFrame(()=>{
+        chartPaint=0;
+        drawZoom();
+        drawChart();
+      });
+    },
+  });
   function open(index) {
     showDetail();
     seek(index);
   }
   bindPointer(chartSurface,{
+    pinch:pinchChart,
     start(event) {
       if (chart) drag = {start:chartFrame(event.clientX), x:event.clientX, moved:false};
     },
@@ -210,8 +247,10 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       if (!drag.moved) return;
       const index = chartFrame(event.clientX);
       brush.hidden = false;
-      brush.style.left = chart.x(Math.min(index,drag.start))+'px';
-      brush.style.width = (Math.abs(index-drag.start)+1)*chart.dx+'px';
+      const left = Math.max(chart.left,chart.x(Math.min(index,drag.start)));
+      const right = Math.min(chart.right,chart.x(Math.max(index,drag.start)+1));
+      brush.style.left = left+'px';
+      brush.style.width = Math.max(0,right-left)+'px';
     },
     finish(event,canceled) {
       const saved = drag;
@@ -222,7 +261,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       if (saved.moved) setRange(saved.start,index);
       else open(index);
     },
-  });
+  },{signal:loadRequest.signal});
   chartSurface.addEventListener('keydown',event=>{
     if (event.key==='Enter') { event.preventDefault(); open(current); }
   });
@@ -495,6 +534,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       loadRequest.abort();
       contextRequest?.abort();
       win.cancelAnimationFrame(paint);
+      win.cancelAnimationFrame(chartPaint);
       resize.disconnect();
     },
   };

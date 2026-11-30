@@ -3,11 +3,19 @@ export function annotationPointers(doc) {
   let active, penSeen = false, penNear = false;
   const drawingSurfaces = new WeakSet(), blocked = new Set();
   const rejectsTouch = event => event.pointerType === 'touch' && (penNear || (penSeen && drawingSurfaces.has(event.target)));
+  function release(surface,id) {
+    if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
+  }
   function finish(event, canceled) {
     const gesture = active;
     active = null;
-    gesture.finish(event, canceled);
-    if (gesture.surface.hasPointerCapture(gesture.id)) gesture.surface.releasePointerCapture(gesture.id);
+    if (!gesture.touches) {
+      if (!canceled) gesture.begin();
+      if (gesture.started) gesture.finish(event, canceled);
+      release(gesture.surface,gesture.id);
+    } else {
+      for (const id of gesture.touches.keys()) release(gesture.surface,id);
+    }
   }
   function noticePen(event) {
     if (event.pointerType !== 'pen') return;
@@ -34,24 +42,69 @@ export function annotationPointers(doc) {
     }
   }, true);
 
-  return function bind(surface, { start, move, finish: end }, { drawing = false, documentEvents = false, pointerType } = {}) {
+  return function bind(surface, { start, move, finish: end, pinch }, { drawing = false, documentEvents = false, pointerType, signal } = {}) {
     if (drawing) drawingSurfaces.add(surface);
-    const owns = event => active?.surface === surface && event.pointerId === active.id;
+    const owns = event => active?.surface === surface && (active.touches
+      ? active.touches.has(event.pointerId) : event.pointerId === active.id);
+    const options = {signal};
     const events = documentEvents ? doc : surface;
+    function point(event) {
+      return {x:event.clientX,y:event.clientY};
+    }
+    function sample() {
+      const [a,b] = active.touches.values();
+      return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))};
+    }
     surface.addEventListener('pointerdown', event => {
-      if (active || event.button !== 0 || blocked.has(event.pointerId) ||
+      if (event.button !== 0 || blocked.has(event.pointerId) ||
           (pointerType && event.pointerType !== pointerType)) return;
-      active = { surface, id: event.pointerId, type: event.pointerType, finish: end };
+      if (active) {
+        if (!pinch || active.surface!==surface || active.type!=='touch' ||
+            event.pointerType!=='touch' || active.touches) return;
+        const {id,position,started} = active;
+        active.touches = new Map([[id,position],[event.pointerId,point(event)]]);
+        surface.setPointerCapture(event.pointerId);
+        if (started) end(null,true);
+        const initial = sample();
+        pinch(initial,initial);
+        return;
+      }
+      const gesture = active = {surface,id:event.pointerId,type:event.pointerType,finish:end,
+        started:false,position:pinch && point(event),begin() {
+          if (gesture.started) return;
+          gesture.started = true;
+          start(event);
+        }};
       surface.setPointerCapture(event.pointerId);
-      start(event);
-    });
+      if (!pinch || event.pointerType!=='touch') gesture.begin();
+    }, options);
     events.addEventListener('pointermove', event => {
       if (!owns(event)) return;
-      if (documentEvents && !event.buttons) finish(event, true);
-      else move(event);
-    });
-    events.addEventListener('pointerup', event => { if (owns(event)) finish(event, false); });
-    events.addEventListener('pointercancel', event => { if (owns(event)) finish(event, true); });
-    surface.addEventListener('lostpointercapture', event => { if (owns(event)) finish(event, true); });
+      if (documentEvents && !event.buttons) return finish(event, true);
+      if (!pinch) return move(event);
+      const position = point(event);
+      if (active.touches) {
+        if (active.touches.size!==2) return;
+        const previous = sample();
+        active.touches.set(event.pointerId,position);
+        pinch(previous,sample());
+        return;
+      }
+      if (!active.started && Math.hypot(position.x-active.position.x,position.y-active.position.y)<=4) return;
+      active.position = position;
+      active.begin();
+      move(event);
+    }, options);
+    const drop = (event,canceled) => {
+      if (!owns(event)) return;
+      if (!active.touches) return finish(event,canceled);
+      active.touches.delete(event.pointerId);
+      if (!active.touches.size) finish(event,canceled);
+      release(surface,event.pointerId);
+    };
+    events.addEventListener('pointerup', event => drop(event,false), options);
+    events.addEventListener('pointercancel', event => drop(event,true), options);
+    surface.addEventListener('lostpointercapture', event => drop(event,true), options);
+    signal?.addEventListener('abort',()=>{if(active?.surface===surface)finish(null,true);},{once:true});
   };
 }

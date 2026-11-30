@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Frametape · annotate</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 /* __REVIEW_THEME__ */
 * { box-sizing: border-box; }
@@ -256,7 +256,7 @@ button:not(:disabled):hover { background:var(--hover); } button:focus-visible, i
     <button id="view-performance" class="review-action" type="button" aria-pressed="false" aria-controls="perf-overview">Performance</button>
     <button id="perf-inspect" class="review-action" type="button" aria-controls="perf-detail" hidden>Inspect frame</button>
   </nav>
-  <section id="timeline-pane"><canvas id="track"></canvas></section>
+  <section id="timeline-pane"><canvas id="track" tabindex="0" role="group" aria-label="Timeline. Arrow keys step. Plus and minus zoom. Zero fits the whole take."></canvas></section>
   <section id="performance-pane" hidden><div id="perf-overview"></div></section>
 </section>
 <script>const TAKE = __DATA__; const MARKS = __MARKS__;</script>
@@ -281,6 +281,8 @@ try { const s = JSON.parse(localStorage.getItem('tools') || '{}'); tool = s.tool
 
 const covers = (c, f) => c.start_frame <= f && f <= c.end_frame;
 const bindPointer = parent.frametapeAnnotationPointers(document);
+parent.frametapePreventPageZoom(document);
+const {timelineGestures,timelineViewport} = parent.frametapeTimeline;
 const editingGesture = () => !!(drag || grab?.range || transform.dragging);
 const mediaSize = () => [v.videoWidth || Math.max(ink.clientWidth,1), v.videoHeight || Math.max(ink.clientHeight,1)];
 const historyState = () => ({document:JSON.stringify(doc), sel, selection, laneSelected});
@@ -485,23 +487,31 @@ function draw() {
 }
 
 // Scrobbler: a scrub track across the take and one lane per container, dragged by its ends or its bar.
-const SCRUB = 26, LANE = 18, HANDLE = 7, PAD = 10;
-function frameAt(x) { const w = track.clientWidth - 2 * PAD; return Math.round(((x - PAD) / w) * (N - 1)); }
-function xAt(f) { return PAD + (f / Math.max(1, N - 1)) * (track.clientWidth - 2 * PAD); }
-function laneRect(i) { return { y: SCRUB + 6 + i * (LANE + 4) - laneScroll, h: LANE }; }
+const SCRUB = 26, LANE = 18, HANDLE = 7, PAD = 10, LANE_STEP = LANE + 4;
+const timeline = timelineViewport(N);
+const trackWidth = () => Math.max(1,track.clientWidth - 2 * PAD);
+const frameAt = x => timeline.frame((x-PAD)/trackWidth());
+const xAt = f => PAD + timeline.x(f+.5)*trackWidth();
+const limitLaneScroll = value => Math.max(0,Math.min(value,
+  Math.max(0,(doc.containers.length ? doc.containers.length*LANE_STEP+SCRUB+2 : 0)-track.clientHeight)));
+function laneRect(i) { return { y: SCRUB + 6 + i * LANE_STEP - laneScroll, h: LANE }; }
 let laneScroll = 0;
 const trackStyle = getComputedStyle(track);
 const trackColors = Object.fromEntries(
   ['control', 'dim', 'accent', 'range', 'on-accent', 'fg'].map(name => [name, trackStyle.getPropertyValue('--' + name).trim()]),
 );
 function drawTrack() {
+  laneScroll = limitLaneScroll(laneScroll);
   const dpr = devicePixelRatio || 1, c = track.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, track.clientWidth, track.clientHeight);
-  c.fillStyle = trackColors.control; c.fillRect(PAD, 6, track.clientWidth - 2 * PAD, SCRUB - 10);
+  c.save(); c.beginPath(); c.rect(PAD,0,trackWidth(),track.clientHeight); c.clip();
+  c.fillStyle = trackColors.control; c.fillRect(PAD, 6, trackWidth(), SCRUB - 10);
   c.fillStyle = trackColors.dim; c.font = '10px system-ui';
-  const tick = Math.max(1, Math.pow(10, Math.ceil(Math.log10(N / 12))));
-  for (let f = 0; f < N; f += tick) { c.fillRect(xAt(f), 6, 1, 6); c.fillText(f, xAt(f) + 2, SCRUB - 6); }
+  const tick = Math.max(1, Math.pow(10, Math.ceil(Math.log10(timeline.span / 12))));
+  for (let f = Math.ceil(timeline.first/tick)*tick; f <= timeline.last && f < N; f += tick) {
+    c.fillRect(xAt(f), 6, 1, 6); c.fillText(f, xAt(f) + 2, SCRUB - 6);
+  }
   doc.containers.forEach((k, i) => {
     const r = laneRect(i); if (r.y + r.h < SCRUB || r.y > track.clientHeight) return;
     const { start_frame, end_frame } = grab?.i === i ? grab.range : k;
@@ -511,11 +521,28 @@ function drawTrack() {
     c.fillStyle = trackColors.fg; c.fillText(`${start_frame}–${end_frame} · ${k.marks.length}`, x1 + 6, r.y + 12);
   });
   c.fillStyle = trackColors.fg; c.fillRect(xAt(cur) - 1, 0, 2, track.clientHeight);
+  c.restore();
 }
+let trackPaint = 0;
+const pinchTrack = timelineGestures(track,{
+  view:timeline,
+  bounds:()=>[track.getBoundingClientRect().left+PAD,trackWidth()],
+  redraw() {
+    if (!trackPaint) trackPaint = requestAnimationFrame(()=>{ trackPaint=0; drawTrack(); });
+  },
+  scrollY(delta) {
+    const next = limitLaneScroll(laneScroll+delta);
+    if (next===laneScroll) return false;
+    laneScroll = next;
+    return true;
+  },
+});
 bindPointer(track, {
+  pinch:pinchTrack,
   start(e) {
     if (!N) return;
-    const x = e.offsetX, y = e.offsetY;
+    const rect = track.getBoundingClientRect();
+    const x = e.clientX-rect.left, y = e.clientY-rect.top;
     for (let i = 0; i < doc.containers.length; i++) {
       const k = doc.containers[i], r = laneRect(i), x0 = xAt(k.start_frame) - 3, x1 = xAt(k.end_frame) + 3;
       if (y < r.y || y > r.y + r.h || x < x0 - HANDLE || x > x1 + HANDLE) continue;
@@ -534,7 +561,7 @@ bindPointer(track, {
   },
   move(e) {
     if (!grab) return;
-    const f = Math.max(0, Math.min(N - 1, frameAt(e.offsetX)));
+    const f = frameAt(e.clientX-track.getBoundingClientRect().left);
     if (grab.mode === 'seek') return seek(f);
     const { start_frame: start, end_frame: end } = doc.containers[grab.i], { range } = grab;
     if (grab.mode === 'either') { if (f === grab.from) return; grab.mode = f > grab.from ? 'end' : 'start'; }
@@ -556,7 +583,6 @@ bindPointer(track, {
     } else draw();
   },
 });
-track.addEventListener('wheel', (e) => { laneScroll = Math.max(0, laneScroll + e.deltaY * 0.5); drawTrack(); e.preventDefault(); }, { passive: false });
 
 // Drawing on the frame.
 const clamp = value => Math.max(0, Math.min(1, value));

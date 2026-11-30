@@ -127,6 +127,7 @@ impl BrowserAuth {
         if request.method() == &Method::Get {
             let script = match route {
                 "auth/signin.js" => Some(include_str!("../../../app/signin.js")),
+                "auth/page-zoom.js" => Some(include_str!("../../../app/page-zoom.js")),
                 "auth/review-icons.js" => Some(include_str!("../../../app/review-icons.js")),
                 _ => None,
             };
