@@ -84,6 +84,9 @@ body[data-review-dock=performance] {
 button.fact-copy { display:none }
 [data-fact-mode=reveal] { --fact-target:24px }
 [data-fact-mode=reveal] [data-fact-row] { --fact-open:0 }
+[data-fact-mode=reveal] [data-fact-row]:has(> .fact-copy, > :is(td,dd) > .fact-copy) {
+  -webkit-user-select:text; user-select:text; -webkit-touch-callout:default;
+}
 [data-fact-mode=reveal] [data-fact-row]:is(:hover,:focus-within,[data-fact-revealed]) { --fact-open:1 }
 [data-fact-mode=reveal] button.fact-copy {
   display:inline-grid; place-items:center; flex:none; vertical-align:middle; padding:0;
