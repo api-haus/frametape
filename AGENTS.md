@@ -4,6 +4,9 @@ MIT recording libraries and local tools. Preserve original channel payloads and 
 frame mappings. A missing/dropped/repeated image must never masquerade as a captured frame.
 No recordings, private project code, credentials or machine-specific paths in public commits.
 Run `processqueue cpu cargo test --workspace` and review the diff before committing.
+Build private portal releases from `refs/frametape/portal` after matching its receipt to the
+running binary. Carry forward live features and smoke-test them alongside the requested changes.
+Advance the ref only after the installed build passes the live smoke check.
 Use independent capture/channel producers; core bundle/annotation crate has no engine dependency.
 Scratch: `.agents/scratch/` (excluded via `.git/info/exclude`). Builds: `target/` (same).
 Native playback checks must verify drawable pixels, not only clocks/events. WebKit can report
