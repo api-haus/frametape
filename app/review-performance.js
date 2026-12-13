@@ -9,6 +9,10 @@ const SPAN_PREVIEW = 10;
 const MIN_FOLD_SPANS = 4;
 const COMPOUND_LIMIT = 5;
 const ms = value => value == null ? 'Unavailable' : value.toFixed(2)+' ms';
+const timingBar = (duration,extent,start=0) => Number.isFinite(extent) && extent>0
+  ? `<i class="perf-span" aria-hidden="true">${Number.isFinite(duration) && duration>0
+    ? `<i style="left:${start/extent*100}%;width:${duration/extent*100}%"></i>` : ''}</i>`
+  : '<i></i>';
 
 function distributeFolds(counts, available, folds=counts.map(()=>0)) {
   for (; available>0; available--) {
@@ -298,7 +302,6 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
   const frameFact = (index,label,value,source) => factButton({scope:`Frame timing · Source frame ${index}`,label,value,source});
   const cite = (label,value,source) => frameFact(current,label,value,source);
   const group = (id,label,body,depth=0) => `<details class="perf-group${depth?' perf-compound':''}" data-group="${id}"${groups.has(id)?' open':''}${depth?` style="--fold-depth:${depth}"`:''}><summary data-fact-row>${label}</summary>${body}</details>`;
-  const reading = (label,value,source) => `<p class="perf-reading" data-fact-row><span>${text(label)}</span><span class="perf-value">${text(value)}</span>${cite(label,value,source)}</p>`;
   const headline = (label,value,source) => text(label)+cite(label,value,source)+`<span class="perf-value">${text(value)}</span>`;
   const note = (label,value,source) => `<p data-fact-row>${text(value)}${cite(label,value,source)}</p>`;
 
@@ -358,18 +361,27 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
       `<p>CPU timing ${loadError?'unavailable.':'loading…'}</p>`);
     const source = field=>`Frame telemetry · ${cpu.channel} · ${field}`;
     const spanSource = entries=>source('cpu_elapsed_ms · '+(entries.length===1 ? entries[0][0] : JSON.stringify(entries.map(([name])=>name))));
-    const phaseRows = entries=>entries.map(entry=>reading(entry[2]??entry[0],ms(entry[1])+' elapsed',spanSource([entry]))).join('');
+    let extent = Math.max(cpu.elapsed??0,cpu.onCpu??0);
+    for (const duration of cpu.phases.values()) {
+      if (Number.isFinite(duration)) extent = Math.max(extent,duration);
+    }
+    const lane = (label,duration,value,source)=>`<span class="perf-lane"><span>${text(label)}</span>
+      ${timingBar(duration,extent)}<span>${text(value)}</span></span>${cite(label,value,source)}`;
+    const reading = (label,duration,value,source)=>`<p class="perf-lane-row perf-reading" data-fact-row>${lane(label,duration,value,source)}</p>`;
+    const phaseRows = entries=>entries.map(entry=>reading(entry[2]??entry[0],entry[1],ms(entry[1])+' elapsed',spanSource([entry]))).join('');
     const graph = cpu.phases.get('graph/record');
     const phaseDuration = ([,value])=>value;
-    const graphRows = graph == null ? '' : group('graph',headline('Graph recording',ms(graph)+' elapsed',source('cpu_elapsed_ms · graph/record')),
+    const graphRows = graph == null ? '' : group('graph',lane('Graph recording',graph,ms(graph)+' elapsed',source('cpu_elapsed_ms · graph/record')),
       spanRows('encoding-compound',encode,phaseDuration,phaseRows,encodeFolds,{spanSource}));
     const otherRows = other.length ? group('phases','Recorded phases',spanRows('phases-compound',other,phaseDuration,phaseRows,otherFolds,{spanSource})) : '';
-    const body = (cpu.elapsed==null?'':reading('Callback elapsed',ms(cpu.elapsed),source('callback_ns'))) +
-      (cpu.offCpu==null?'':reading('Off-CPU remainder',ms(cpu.offCpu),source('max(0, callback_ns − callback_thread_cpu_ns)'))) +
+    const body = (cpu.elapsed==null?'':reading('Callback elapsed',cpu.elapsed,ms(cpu.elapsed),source('callback_ns'))) +
+      (cpu.offCpu==null?'':reading('Off-CPU remainder',cpu.offCpu,ms(cpu.offCpu),source('max(0, callback_ns − callback_thread_cpu_ns)'))) +
       graphRows + otherRows + '<small data-fact-row>CPU stack and scheduler intervals unavailable.'+
       cite('CPU stack and scheduler intervals','Unavailable')+'</small>';
     const measure = cpu.onCpu == null ? 'Execution unavailable' : ms(cpu.onCpu)+' on-CPU';
-    return group('cpu','CPU · Host process',group('host',headline(HOST_THREAD,measure,source('callback_thread_cpu_ns')),body));
+    const scale = `<p class="perf-lane-row"><span class="perf-lane"><span>Duration · Start times unavailable</span>
+      ${extent>0 ? `<span class="perf-scale"><span>0 ms</span><span>${ms(extent)}</span></span>` : '<span></span>'}<span></span></span></p>`;
+    return group('cpu','CPU · Host process',scale+group('host',lane(HOST_THREAD,cpu.onCpu,measure,source('callback_thread_cpu_ns')),body));
   }
 
   function gpuDetail(frame, folds) {
@@ -395,8 +407,7 @@ export function mountPerformance({overview,detail,showDetail,data,seek,bindPoint
     const passLabel = ({pass,occurrence})=>occurrences.get(pass.name)>1 ? `${pass.name} (occurrence ${occurrence+1})` : pass.name;
     const rows = entries=>entries.map(row=>{
       const {pass,index,occurrence} = row;
-      const span = intervals && extent>0 ?
-        `<i class="perf-span" aria-hidden="true"><i style="left:${(pass.begin-origin)/extent*100}%;width:${pass.duration/extent*100}%"></i></i>` : '<i></i>';
+      const span = timingBar(pass.duration,extent,pass.begin-origin);
       return `<div class="perf-lane-row" data-fact-row><button type="button" class="perf-row perf-lane" data-pass="${text(pass.name)}" data-pass-occurrence="${occurrence}" title="${text(pass.name)}" aria-pressed="${index===selectedIndex}">
         <span>${text(pass.name)}</span>${span}<span>${ms(pass.duration)}</span></button>${cite(passLabel(row),ms(pass.duration)+' duration',spanSource([row]))}</div>`;
     }).join('');

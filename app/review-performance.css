@@ -58,7 +58,7 @@ body[data-review-dock=performance] {
 .perf-group .perf-group { margin-inline-start:10px; border-bottom:0 }
 .perf-group .perf-compound { margin-inline-start:0; padding-block-end:0 }
 .perf-compound > summary { margin-inline-start:calc((var(--fold-depth) - 1)*10px); margin-block-end:4px }
-.perf-compound > .perf-reading,.perf-compound > .perf-lane-row .perf-lane > span:first-child {
+.perf-compound > .perf-lane-row .perf-lane > span:first-child {
   padding-inline-start:calc(var(--fold-depth)*10px);
 }
 .perf-group summary,.perf-rank summary { cursor:pointer; overflow-wrap:anywhere }
@@ -66,20 +66,48 @@ body[data-review-dock=performance] {
 .perf-group p { margin:4px 0; overflow-wrap:anywhere }
 .perf-group ul { padding-inline-start:17px; overflow-wrap:anywhere }
 .perf-value { float:inline-end; margin-inline-start:6px; font-weight:500 }
-.perf-reading,.perf-lane-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center }
-.perf-reading { grid-template-columns:minmax(0,1fr) auto auto }
-.perf-reading .perf-value { margin-inline-start:6px; white-space:nowrap }
+.perf-lane-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center }
 .perf-group > :is(summary,p) > .fact-copy { float:inline-end }
-[data-fact-mode=reveal] .perf-group > p[data-fact-row]:not(.perf-reading) { display:flow-root }
+[data-fact-mode=reveal] .perf-group > p[data-fact-row]:not(.perf-lane-row) { display:flow-root }
 [data-fact-mode=reveal] .perf-group > summary:has(> .fact-copy) { min-block-size:calc(var(--fact-target) * var(--fact-open)) }
 .perf-lane {
   display:grid; grid-template-columns:minmax(80px,1.3fr) minmax(30px,1fr) 60px; gap:5px;
   width:100%; align-items:center; white-space:nowrap;
 }
-.perf-lane span:first-child { overflow:hidden; text-overflow:ellipsis }
-.perf-lane span:last-child { text-align:end }
+.perf-lane > span:first-child { overflow:hidden; text-overflow:ellipsis }
+.perf-lane > span:last-child { text-align:end }
 .perf-span { position:relative; height:8px; background:var(--bg) }
 .perf-span i { position:absolute; inset-block:0; min-width:1px; background:#ac98ce }
+[data-group=cpu] .perf-group { margin-inline-start:0 }
+[data-group=cpu] .perf-lane {
+  grid-template-columns:minmax(0,1.3fr) minmax(30px,1fr) 108px; white-space:normal;
+}
+[data-group=cpu] .perf-reading > .perf-lane > span:first-child { padding-inline-start:10px }
+[data-group=cpu] :is([data-group=graph],[data-group=phases]) .perf-reading > .perf-lane > span:first-child {
+  padding-inline-start:calc(20px + var(--fold-depth,0)*10px);
+}
+[data-group=cpu] .perf-compound > summary { padding-inline-start:20px }
+[data-group=cpu] [data-group=phases] > summary { padding-inline-start:12px }
+[data-group=cpu] summary:has(> .perf-lane) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; list-style:none;
+}
+[data-group=cpu] summary:has(> .perf-lane)::-webkit-details-marker { display:none }
+[data-group=cpu] summary .perf-lane > span:first-child { padding-inline-start:12px; position:relative }
+[data-group=graph] > summary .perf-lane > span:first-child { padding-inline-start:22px }
+[data-group=cpu] summary .perf-lane > span:first-child::before {
+  content:""; position:absolute; inset-inline-start:0; inset-block-start:.45em;
+  border:4px solid transparent; border-inline-start-color:currentColor;
+}
+[data-group=graph] > summary .perf-lane > span:first-child::before { inset-inline-start:10px }
+[data-group=cpu] details[open] > summary .perf-lane > span:first-child::before {
+  transform:translate(-2px,2px) rotate(90deg);
+}
+[data-fact-mode=reveal] [data-group=cpu] :is(.perf-lane-row,summary:has(> .perf-lane)) {
+  grid-template-columns:minmax(0,1fr) var(--fact-target);
+}
+[data-group=cpu] .perf-span { overflow:clip }
+.perf-scale { display:flex; flex-wrap:wrap; justify-content:space-between }
+[data-group=cpu] > .perf-lane-row { color:var(--dim); font-size:11px }
 .perf-pass { border:1px solid var(--line); background:var(--bg); padding:5px; margin-bottom:5px; overflow-wrap:anywhere }
 button.fact-copy { display:none }
 [data-fact-mode=reveal] { --fact-target:24px }
