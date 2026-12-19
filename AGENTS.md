@@ -1,5 +1,7 @@
 # FramETape
 
+Work together in the shared main checkout so every session can use work in progress, tools and doctrine immediately. Use a separate worktree only when the owner explicitly requests one for a specific purpose. Coordinate edits, commit only your own paths in small steps and push each commit promptly for remote backup within the project's branch and release rules. When the purpose ends, integrate promptly, check all sessions and preserve local work before retiring the worktree.
+
 MIT recording libraries and local tools. Preserve original channel payloads and explicit
 frame mappings. A missing/dropped/repeated image must never masquerade as a captured frame.
 No recordings, private project code, credentials or machine-specific paths in public commits.
