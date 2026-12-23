@@ -102,8 +102,11 @@ export function mountLibrary(host,open){
     try{
       const url=await host.frame(row.id,0);
       if(url&&index===current&&nodes.get(row.id)===node){
-        node.img.src=url;
-        await node.img.decode();
+        // Row images are full captures. Decoding them in an img element stalls playback; blobs decode off-thread.
+        const image=await createImageBitmap(await (await fetch(url)).blob(),{resizeWidth:240});
+        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+        canvas.getContext('2d').drawImage(image,0,0);image.close();
+        if(index===current&&nodes.get(row.id)===node)node.img.src=canvas.toDataURL('image/webp');
       }
     }catch{
       if(index===current)node.img.removeAttribute('src');
