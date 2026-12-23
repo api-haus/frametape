@@ -1,6 +1,6 @@
 use crate::{
     auth::{BrowserAuth, ORIGIN},
-    server::{handle, header, library, reply},
+    server::{Library, handle, header, library, reply},
 };
 use frametape::{
     TapeReader,
@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use subtle::ConstantTimeEq;
 use tiny_http::{Method, Request, Response, Server};
 
@@ -22,6 +22,48 @@ struct Portal {
     incoming: PathBuf,
     credentials: Option<Credentials>,
     origins: Vec<String>,
+    ahead: mpsc::Sender<PathBuf>,
+}
+
+/// Prepares stored recordings one at a time, leaving the other preparation worker to clicks.
+fn prepare_ahead(library: Library) -> io::Result<mpsc::Sender<PathBuf>> {
+    // Prepared video costs about as much disk as its recording.
+    const RECENT_BYTES: u64 = 2 << 30;
+    let (queue, stored) = mpsc::channel::<PathBuf>();
+    let mut recent: Vec<_> = fs::read_dir(&library.recordings.root)?
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|x| x == "ftape"))
+        .filter_map(|entry| {
+            let stat = entry.metadata().ok()?;
+            Some((stat.modified().ok()?, stat.len(), entry.path()))
+        })
+        .collect();
+    recent.sort_by(|a, b| b.0.cmp(&a.0));
+    std::thread::Builder::new()
+        .name("frametape-ahead".into())
+        .spawn(move || {
+            let prepare = |path: PathBuf| {
+                if let Err(error) = library.prewarm(&path) {
+                    eprintln!("portal preparation: {error}");
+                }
+            };
+            let mut budget = RECENT_BYTES;
+            for (_, bytes, path) in recent {
+                // New uploads come first.
+                while let Ok(path) = stored.try_recv() {
+                    prepare(path);
+                }
+                let Some(left) = budget.checked_sub(bytes) else {
+                    break;
+                };
+                budget = left;
+                prepare(path);
+            }
+            for path in stored {
+                prepare(path);
+            }
+        })?;
+    Ok(queue)
 }
 
 struct Credentials {
@@ -94,6 +136,7 @@ pub fn serve(path: PathBuf, port: u16) -> io::Result<()> {
     let portal = Arc::new(Portal {
         incoming,
         credentials,
+        ahead: prepare_ahead(state.clone())?,
         origins: std::env::var("FRAMETAPE_PORTAL_WEB_ORIGINS")
             .unwrap_or_default()
             .split_whitespace()
@@ -383,7 +426,7 @@ impl Portal {
             Ok(()) => {
                 let sent = ingest_response(request, 204, "", cross);
                 if publishing {
-                    library.prewarm(&output);
+                    let _ = self.ahead.send(output.clone());
                 }
                 sent
             }

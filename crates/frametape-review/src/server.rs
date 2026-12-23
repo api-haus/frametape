@@ -162,10 +162,53 @@ impl Library {
             })
     }
 
-    pub(crate) fn prewarm(&self, path: &Path) {
-        if let Ok(key) = revision(path) {
-            let _ = self.prepare_index(path, &key, false);
+    fn prepare_media(
+        &self,
+        path: &Path,
+        key: &str,
+        indexed: Arc<TapeIndex>,
+        compatible: bool,
+        wait: bool,
+    ) -> io::Result<Progress<Prepared>> {
+        let path = path.to_owned();
+        let cache = self.cache.clone();
+        let expected = key.to_owned();
+        self.preparation
+            .get(key.to_owned(), Job::Media(compatible), wait, move || {
+                crate::media::playback_with_frames(
+                    &path,
+                    &cache,
+                    compatible,
+                    Some((indexed.frames(), &expected)),
+                )
+                .map(Prepared::Media)
+            })
+    }
+
+    /// Everything the first click needs. Blocks; shares its work with a click that arrives meanwhile.
+    pub(crate) fn prewarm(&self, path: &Path) -> io::Result<()> {
+        fn finish(
+            mut step: impl FnMut() -> io::Result<Progress<Prepared>>,
+        ) -> io::Result<Prepared> {
+            loop {
+                match step()? {
+                    Progress::Ready(value) => return Ok(value),
+                    Progress::Pending => (),
+                    Progress::Busy => std::thread::sleep(std::time::Duration::from_secs(1)),
+                }
+            }
         }
+        let key = revision(path)?;
+        let Prepared::Index(index) = finish(|| self.prepare_index(path, &key, true))? else {
+            unreachable!()
+        };
+        let media = finish(|| self.prepare_media(path, &key, index.clone(), false, true))?;
+        if let Prepared::Media(Some(media)) = media
+            && !media.universal
+        {
+            finish(|| self.prepare_media(path, &key, index.clone(), true, true))?;
+        }
+        Ok(())
     }
 }
 
@@ -661,20 +704,7 @@ fn prepared(request: Request, library: &Library, parts: &[&str], path: PathBuf) 
                 }
                 "media" | "video" => {
                     let compatible = parts.get(2) == Some(&"1");
-                    let cache = library.cache.clone();
-                    let expected = key.clone();
-                    let result =
-                        library
-                            .preparation
-                            .get(key, Job::Media(compatible), wait, move || {
-                                crate::media::playback_with_frames(
-                                    &path,
-                                    &cache,
-                                    compatible,
-                                    Some((indexed.frames(), &expected)),
-                                )
-                                .map(Prepared::Media)
-                            });
+                    let result = library.prepare_media(&path, &key, indexed, compatible, wait);
                     with_preparation(request, result, |request, media| {
                         let Prepared::Media(media) = media else {
                             unreachable!()

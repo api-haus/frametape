@@ -17,6 +17,8 @@ pub struct Media {
     pub path: PathBuf,
     pub width: u32,
     pub height: u32,
+    /// Every browser decodes this without a compatible copy.
+    pub universal: bool,
 }
 
 pub fn open(path: &Path, cache: &Path) -> io::Result<Option<Media>> {
@@ -68,7 +70,7 @@ pub fn open(path: &Path, cache: &Path) -> io::Result<Option<Media>> {
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height",
+            "stream=width,height,codec_name,pix_fmt",
             "-of",
             "json",
         ])
@@ -98,6 +100,8 @@ pub fn open(path: &Path, cache: &Path) -> io::Result<Option<Media>> {
         path: source,
         width,
         height,
+        universal: stream["codec_name"] == "h264"
+            && matches!(stream["pix_fmt"].as_str(), Some("yuv420p" | "yuvj420p")),
     }))
 }
 
@@ -165,6 +169,7 @@ pub struct Playback {
     pub path: PathBuf,
     pub mime: String,
     pub descriptor: Value,
+    pub universal: bool,
 }
 
 /// Prepared video for one recording revision. Resolved once: every byte-range request asks again.
@@ -258,8 +263,14 @@ fn prepare(
     } else {
         "clocked"
     };
-    let result = folder.join(format!("{mode}.mp4"));
-    let verified = folder.join(format!("{mode}.json"));
+    // Short keyframe intervals changed the compatible file; its name keeps older copies from matching.
+    let stem = if mode == "compatible" {
+        "compatible-g4"
+    } else {
+        mode
+    };
+    let result = folder.join(format!("{stem}.mp4"));
+    let verified = folder.join(format!("{stem}.json"));
     let source = if plan.original && !compatible {
         media.path.clone()
     } else {
@@ -277,70 +288,67 @@ fn prepare(
                     &plan.bsf
                 },
             )?;
-            let mut command = Command::new("ffmpeg");
-            command.args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-n",
-                "-abort_on",
-                "empty_output",
-                "-threads",
-                "2",
-            ]);
-            if mode == "compatible" {
-                command.args(["-r", &(count as f64 / plan.duration).to_string()]);
-            }
-            command
-                .arg("-i")
-                .arg(&media.path)
-                .args(["-map", "0:v:0", "-an"]);
-            if mode == "compatible" {
-                let filter_path = folder.join("source-clock.filter");
-                fs::write(&filter_path, &plan.filter)?;
-                command.arg("-/filter:v").arg(filter_path);
-                command.args([
-                    "-c:v",
-                    "libx264",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-preset",
-                    "veryfast",
-                    "-crf",
-                    "16",
-                    "-bf",
-                    "0",
-                    "-fps_mode",
-                    "passthrough",
-                    "-enc_time_base",
-                    "1:1000000",
-                    "-threads",
-                    "2",
-                ]);
-            } else {
-                command.args(["-c:v", "copy"]);
-            }
-            command
-                .arg("-/bsf:v")
-                .arg(&bsf)
-                .args([
-                    "-video_track_timescale",
-                    "1000000",
-                    "-movflags",
-                    "+faststart",
-                ])
-                .arg(&temporary);
-            let prepared = (|| {
-                run(&mut command).map_err(|error| {
-                    if mode == "compatible" {
-                        io::Error::other(format!("Recorded video could not be decoded: {error}"))
-                    } else {
-                        error
-                    }
-                })?;
+            let build = |encoder: &[&str]| -> io::Result<Command> {
+                // Encoding ahead of a click must not take the CPU from a running game or editor.
+                let mut command = if cfg!(unix) && mode == "compatible" {
+                    let mut nice = Command::new("nice");
+                    nice.args(["-n", "19", "ffmpeg"]);
+                    nice
+                } else {
+                    Command::new("ffmpeg")
+                };
+                command.args(["-hide_banner", "-loglevel", "error", "-y"]);
+                command.args(["-abort_on", "empty_output"]);
+                if mode == "compatible" {
+                    command.args(["-r", &(count as f64 / plan.duration).to_string()]);
+                }
+                command
+                    .arg("-i")
+                    .arg(&media.path)
+                    .args(["-map", "0:v:0", "-an"]);
+                if mode == "compatible" {
+                    let filter_path = folder.join("source-clock.filter");
+                    fs::write(&filter_path, &plan.filter)?;
+                    command.arg("-/filter:v").arg(filter_path);
+                    command.args(["-pix_fmt", "yuv420p", "-bf", "0", "-g", "4"]);
+                    command.args(["-fps_mode", "passthrough", "-enc_time_base", "1:1000000"]);
+                }
+                command.arg("-c:v").args(encoder);
+                command
+                    .arg("-/bsf:v")
+                    .arg(&bsf)
+                    .args([
+                        "-video_track_timescale",
+                        "1000000",
+                        "-movflags",
+                        "+faststart",
+                    ])
+                    .arg(&temporary);
+                Ok(command)
+            };
+            let prepared = (|| -> io::Result<()> {
+                if mode == "compatible" {
+                    // Every step or scrub decodes at most four pictures.
+                    let nvenc = ["h264_nvenc", "-preset", "p4", "-rc", "constqp", "-qp", "20"];
+                    let software = ["libx264", "-preset", "veryfast", "-crf", "16"];
+                    run(&mut build(&nvenc)?)
+                        .or_else(|_| run(&mut build(&software)?))
+                        .map_err(|error| {
+                            io::Error::other(format!(
+                                "Recorded video could not be decoded: {error}"
+                            ))
+                        })?;
+                } else {
+                    run(&mut build(&["copy"])?)?;
+                }
                 let times = plan.verify(&probe(&temporary, count, false)?)?;
                 fs::rename(&temporary, &result)?;
-                frametape::atomic_json(&verified, &times)
+                frametape::atomic_json(&verified, &times)?;
+                if mode == "compatible" {
+                    // Derived copy from releases before the short keyframe interval.
+                    let _ = fs::remove_file(folder.join("compatible.mp4"));
+                }
+                Ok(())
             })();
             if prepared.is_err() {
                 let _ = fs::remove_file(&temporary);
@@ -377,6 +385,7 @@ fn prepare(
     Ok(Some(Playback {
         path: source,
         mime,
+        universal: mode == "compatible" || media.universal,
         descriptor: json!({"times":times,"source_offset_ns":plan.source_offset_ns,"duration":plan.duration,"compatible":mode=="compatible","picture_size":{"width":media.width,"height":media.height}}),
     }))
 }

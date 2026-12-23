@@ -104,6 +104,17 @@ fn check(raw: bool) {
         .unwrap()
         .unwrap();
     assert_eq!(compatible.descriptor["compatible"], true);
+    let flags = run(Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "packet=flags"])
+        .args(["-of", "csv=p=0"])
+        .arg(&compatible.path));
+    let keys: Vec<_> = String::from_utf8(flags)
+        .unwrap()
+        .lines()
+        .map(|flags| flags.starts_with('K'))
+        .collect();
+    assert_eq!(keys.len(), 12);
+    assert!(keys.chunks(4).all(|group| group[0]), "{keys:?}");
     let compatible_times = compatible.descriptor["times"].as_array().unwrap();
     assert_eq!(compatible_times.len(), 12);
     for (i, time) in compatible_times.iter().enumerate() {

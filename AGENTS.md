@@ -17,5 +17,6 @@ decoders to the document. Serialize native seeks: canceling a JS wait does not c
 Player instrument: `tools/bench-player/run.py` drives `--example player_bench`; `--play` records continuous
 presentation, `--step` paused stepping. A hidden Hyprland workspace delivers no frame callbacks and Xvfb
 skips the GPU path: measure under `tools/bench-player/headless-wayland`, compare a reference player there.
-`tools/bench-player/browser.py` runs the same workloads against the standalone browser app.
+`tools/bench-player/browser.py` runs the same workloads against the standalone browser app, or a served take
+given its `frametape app --no-open` URL. `decoder_holds` counts pictures playback had to wait for; target 0.
 On NVIDIA Wayland WebKit's SHM renderer collapses with window pixels and its GL video sink paints green.

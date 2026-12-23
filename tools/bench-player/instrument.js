@@ -19,7 +19,7 @@ if(window!==parent){
   track.addEventListener('pointerdown',event=>{const n=Number(clock.textContent.match(/\/ (\d+)/)?.[1]??0);begin(Math.round((event.offsetX-10)/(track.clientWidth-20)*n),'scrub')},true);
   v.addEventListener('seeked',()=>{if(request)request.seeked_ms=performance.now()-request.began});
   const tick=()=>{
-   if(!ready&&v.readyState>=2&&!v.seeking&&!player.pendingSeek&&!player.loading&&Number.isFinite(v.duration)){ready=true;send({type:'ready',dpr:devicePixelRatio,width:v.videoWidth,height:v.videoHeight,duration:v.duration,controls:Object.fromEntries(['first','fwd','back','last'].map(id=>[id,rect(document.getElementById(id))])),track:rect(track)})}
+   if(!ready&&v.readyState>=2&&!v.seeking&&!player.pendingSeek&&!player.loading&&Number.isFinite(v.duration)){ready=true;send({type:'ready',open_ms:parent.performance.now(),loads:parent.performance.getEntriesByType('resource').filter(e=>!e.name.endsWith('.js')).map(e=>[e.name.split('/').slice(4).join('/').slice(0,30),Math.round(e.startTime),Math.round(e.responseEnd)]),dpr:devicePixelRatio,width:v.videoWidth,height:v.videoHeight,duration:v.duration,controls:Object.fromEntries(['first','fwd','back','last'].map(id=>[id,rect(document.getElementById(id))])),track:rect(track)})}
    const background=player?.prefetch?.video;if(background&&background!==observed){observed=background;for(const name of ['seeking','seeked','error'])background.addEventListener(name,()=>send({type:'decoder',event:name,time:background.currentTime,seeking:background.seeking,ready:background.readyState,duration:background.duration,seekable:Array.from({length:background.seekable.length},(_,i)=>[background.seekable.start(i),background.seekable.end(i)]),center:player.prefetch.center}))}
    const r=request,cache=document.querySelector('#decoded-frame');
    if(r&&!r.stalled&&performance.now()-r.began>5000){r.stalled=true;send({type:'stalled',id:r.id,expected:r.expected,frame:frame(),time:v.currentTime,seeking:v.seeking,readyState:v.readyState})}
@@ -59,20 +59,20 @@ if(window!==parent){
   let playback=null;
   const quality=()=>{const q=v.getVideoPlaybackQuality?.();return q?{total:q.totalVideoFrames,dropped:q.droppedVideoFrames}:null};
   const measurePlayback=()=>{
-   const p=playback={frames:[],clock:[],presented:[],waiting:0,stalled:0,events:[]};
+   const p=playback={frames:[],clock:[],pictures:[],presented:[],waiting:0,stalled:0,events:[]};
    for(const name of ['waiting','stalled'])v.addEventListener(name,()=>p[name]++);
    const presented=(now,meta)=>{if(p.began!=null&&!p.done)p.presented.push(meta.mediaTime);v.requestVideoFrameCallback(presented)};
    if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(presented);
    new PerformanceObserver(list=>{for(const e of list.getEntries())p.events.push(e.duration)}).observe({type:'resource'});
    const finish=()=>{
     p.done=true;const gaps=p.frames.slice(1).map((t,i)=>t-p.frames[i]).sort((a,b)=>a-b),at=q=>gaps[Math.min(gaps.length-1,Math.floor(gaps.length*q))]??null;
-    const interval=gaps[gaps.length>>1]??0,pictures=new Set(p.clock.map(t=>player.pictureAt(t)));
+    const interval=gaps[gaps.length>>1]??0,pictures=new Set(p.pictures);
     let frozen=0,since=0;for(let i=1;i<p.clock.length;i++){if(p.clock[i]!==p.clock[i-1])since=i;frozen=Math.max(frozen,p.frames[i]-p.frames[since])}
     const q=quality(),wall=p.frames.at(-1)-p.began,media=p.clock.at(-1)-p.clock[0];
-    send({type:'playback',wall_ms:wall,media_ms:media*1000,recorded_pictures:player.pictures.length,clock_pictures:pictures.size,presented_callbacks:p.presented.length,presented_pictures:new Set(p.presented.map(t=>player.pictureAt(t))).size,decoder_total:q&&q.total-p.quality.total,decoder_dropped:q&&q.dropped-p.quality.dropped,display_frames:p.frames.length,display_interval_ms:{p50:interval,p95:at(.95),p99:at(.99),max:gaps.at(-1)??null},late_display_frames:gaps.filter(g=>g>interval*1.5).length,longest_clock_freeze_ms:frozen,waiting:p.waiting,stalled:p.stalled,requests:p.events.length,slowest_request_ms:Math.max(0,...p.events)});
+    send({type:'playback',decoder_holds:player.holds.length,held_pictures:player.holds,start_ms:p.start,wall_ms:wall,media_ms:media*1000,recorded_pictures:player.pictures.length,clock_pictures:pictures.size,presented_callbacks:p.presented.length,presented_pictures:new Set(p.presented.map(t=>player.pictureAt(t))).size,decoder_total:q&&q.total-p.quality.total,decoder_dropped:q&&q.dropped-p.quality.dropped,display_frames:p.frames.length,display_interval_ms:{p50:interval,p95:at(.95),p99:at(.99),max:gaps.at(-1)??null},late_display_frames:gaps.filter(g=>g>interval*1.5).length,longest_clock_freeze_ms:frozen,waiting:p.waiting,stalled:p.stalled,requests:p.events.length,slowest_request_ms:Math.max(0,...p.events)});
    };
-   const frame=now=>{if(p.done)return;if(!v.paused||p.began==null){if(!v.paused&&p.began==null){p.began=now;p.quality=quality()}if(p.began!=null){p.frames.push(now);p.clock.push(v.currentTime)}}requestAnimationFrame(frame)};
-   v.addEventListener('ended',finish,{once:true});requestAnimationFrame(frame);document.getElementById('play').click();
+   const frame=now=>{if(p.done)return;if(player.playing&&p.began==null&&player.time>p.from){p.began=now;p.start=performance.now()-p.pressed;p.quality=quality()}if(p.began!=null){if(!player.playing)return finish();p.frames.push(now);p.clock.push(player.time);p.pictures.push(player.cachedPicture??player.pictureAt(v.currentTime))}requestAnimationFrame(frame)};
+   p.pressed=performance.now();p.from=player.time;requestAnimationFrame(frame);document.getElementById('play').click();
   };
  });
 }

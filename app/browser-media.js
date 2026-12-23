@@ -92,7 +92,7 @@ export class BrowserMedia {
     }
     const encode=compatible||!plan.copy;
     const args=['-hide_banner','-loglevel','error','-y'];if(encode)args.push('-r',String(count/plan.duration));args.push('-i',path,'-map','0:v:0','-an');
-    if(encode)args.push('-vf',plan.filter,'-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-crf','16','-bf','0','-fps_mode','passthrough','-enc_time_base','1:1000000');
+    if(encode)args.push('-vf',plan.filter,'-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-crf','16','-bf','0','-g','4','-fps_mode','passthrough','-enc_time_base','1:1000000');
     else args.push('-c:v','copy');
     args.push('-bsf:v',encode?plan.encode_bsf:plan.bsf,'-video_track_timescale','1000000','-movflags','+faststart','/playback.mp4');
     if(await ffmpeg.exec(args,180000)!==0)throw Error('Cannot prepare seekable recording video');

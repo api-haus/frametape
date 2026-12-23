@@ -3,13 +3,15 @@ const base=new URL('./',location.href);
 async function json(path,options){const response=await fetch(new URL(path,base),options);if(!response.ok)throw new Error(await response.text());return response.json()}
 async function prepared(path,{signal,headers,...options}={}){
   const end=performance.now()+300000;
+  let delay=8;
   do{
     const response=await fetch(new URL(path,base),{...options,signal,headers:{Prefer:'respond-async',...headers}});
     if(response.status!==202&&response.status!==409&&response.status!==503){if(!response.ok)throw new Error(await response.text());return response;}
     await response.body?.cancel();
+    delay=Math.min(350,delay*2);
     await new Promise((resolve,reject)=>{
       signal?.throwIfAborted();
-      const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve()},350);
+      const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve()},delay);
       function abort(){clearTimeout(timer);reject(signal.reason)}
       signal?.addEventListener('abort',abort,{once:true});
     });
